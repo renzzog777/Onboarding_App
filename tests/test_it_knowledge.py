@@ -208,6 +208,10 @@ def test_it_bot_answers_from_it_documents_only(it, monkeypatch):
     assert sources and all(s["url"] == f"/it/knowledge/{i}/download" for s in sources)
     prompt = fake.calls[0]
     assert "support assistant for the IT department" in prompt[0]["content"]
+    assert "Never suggest a wipe before the checks in TRIAGE-001" in prompt[0]["content"]
+    assert "Quote the article ID" in prompt[0]["content"]
+    assert prompt[-1]["content"].endswith(chatbot.IT.reminder) and "VPN-001" in chatbot.IT.reminder
+    assert chatbot.ADVISOR.reminder == ""
     assert "UDP ports 500" in prompt[-1]["content"] and "Shift key" not in prompt[-1]["content"]
 
     # the IT bot never answers from advisor guides
@@ -227,6 +231,7 @@ def test_advisor_bot_never_sees_it_documents(it, client, monkeypatch):
     res, events = ask(client, "/tutorials/assistant", "How do I fix VPN error 809 L2TP ports?")
     text = "".join(e.get("text", "") for e in events)
     assert fake.calls == [] and text.startswith(chatbot.REFUSAL)
+    assert "TRIAGE-001" not in chatbot.SYSTEM_PROMPT  # T3 rules are for the IT bot only
     assert "VPN" not in client.get("/tutorials").data.decode()
     # and the stores are separate files
     assert config.db_path(config.IT) != config.db_path(config.TUTORIALS)
