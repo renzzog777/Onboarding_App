@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Maestro{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('automations.index') }}">Automations</a> / Maestro</p>
+<div class="card">
+    <h1>Maestro</h1>
+    <p class="muted">Upload the Training Roster and the Credentials Roster to build the Onboarding file.</p>
+
+    <form method="POST" action="{{ url_for('automations.maestro_run') }}" enctype="multipart/form-data">
+        {% for key, label in inputs %}
+        <label for="{{ key }}">{{ label }}</label>
+        <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}" required>
+        {% endfor %}
+        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB each.</p>
+        {% for message in get_flashed_messages() %}<p class="error">{{ message }}</p>{% endfor %}
+        <button type="submit">Generate Onboarding file</button>
+    </form>
+    {% if not rules_ready %}
+    <p class="flash-note">Setup in progress: Maestro reads both files and shows what it found, but doesn&rsquo;t generate the Onboarding file yet.</p>
+    {% endif %}
+</div>
+
+{% if run %}
+<div class="card">
+    <h2>Run {{ run['created_at'].replace('T', ' ') }}</h2>
+    {% if run['status'] == 'generated' %}
+        <p class="upload-ok">Onboarding file ready.{% if run['message'] %} {{ run['message'] }}{% endif %}</p>
+        <a class="btn" href="{{ url_for('automations.maestro_download', run_id=run['id'], kind='output') }}">Download {{ run['output'] }}</a>
+    {% elif run['status'] == 'failed' %}
+        <p class="error">{{ run['message'] }}</p>
+    {% else %}
+        <p class="flash-note">{{ run['message'] }}</p>
+    {% endif %}
+
+    {% for key, entry in run['inputs'].items() %}
+    <h3>{{ entry['label'] }} <span class="muted">&middot; {{ entry['filename'] }}</span></h3>
+    {% if entry.get('error') %}
+        <p class="error">{{ entry['error'] }}</p>
+    {% else %}
+        {% for sheet in entry['sheets'] %}
+        <p class="hint"><strong>Sheet &ldquo;{{ sheet['name'] }}&rdquo;</strong> &middot; {{ sheet['headers']|length }} columns &middot; {{ sheet['rows'] }} rows</p>
+        {% if sheet['headers'] %}
+        <div class="table-scroll">
+        <table class="history-table preview-table">
+            <thead><tr>{% for h in sheet['headers'] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for row in sheet['preview'] %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% endif %}
+        {% endfor %}
+    {% endif %}
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if runs %}
+<div class="card">
+    <h2>Recent runs</h2>
+    <p class="muted hint">The rosters contain personal data: delete runs you no longer need.</p>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>When</th><th>Training Roster</th><th>Credentials Roster</th><th>Result</th><th></th></tr></thead>
+        <tbody>
+        {% for r in runs %}
+        <tr>
+            <td><a href="{{ url_for('automations.maestro_page', run=r['id']) }}">{{ r['created_at'][:16].replace('T', ' ') }}</a></td>
+            {% for key, label in inputs %}
+            <td><a href="{{ url_for('automations.maestro_download', run_id=r['id'], kind=key) }}">{{ r['inputs'][key]['filename'] }}</a></td>
+            {% endfor %}
+            <td>
+                {% if r['status'] == 'generated' %}<a href="{{ url_for('automations.maestro_download', run_id=r['id'], kind='output') }}">{{ r['output'] }}</a>
+                {% elif r['status'] == 'failed' %}<span class="status-pill FAIL">Failed</span>
+                {% else %}<span class="status-pill in_progress">Read only</span>{% endif %}
+            </td>
+            <td class="row-actions">
+                <form method="POST" action="{{ url_for('automations.maestro_delete', run_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this run and its files?');">
+                    <button type="submit" class="secondary small-btn">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

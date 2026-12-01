@@ -35,6 +35,7 @@ from flask import (
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
+import automations
 import chatbot
 import database as db
 import network_lookup
@@ -100,6 +101,7 @@ os.makedirs(TUTORIALS_DIR, exist_ok=True)
 os.makedirs(THUMBNAIL_DIR, exist_ok=True)
 
 app.register_blueprint(chatbot.bp)
+app.register_blueprint(automations.bp)
 
 TEST_ORDER = db.TEST_ORDER  # ["mouse", "keyboard", "headset", "webcam", "network"]
 
