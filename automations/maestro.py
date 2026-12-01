@@ -1,9 +1,15 @@
 """
 Maestro: Training Roster + Credentials Roster -> Onboarding file.
 
-Rules (checked cell by cell against the reference Onboarding file):
-- Everyone on the Training Roster is included (any Status); people only on
-  the Credentials Roster are left out.
+Rules (checked cell by cell against the reference Onboarding file, plus
+the admin's rules of 2026-12-01):
+- Everyone on the Training Roster is included (any Status), except people
+  marked in red: a red fill or red font on their Trainer, CIM, First Name or
+  Last Name cell (a whole red row counts too). Other cells, such as notes,
+  don't count. Red needs an Excel file (.xlsx/.xlsm); a .csv has no colours.
+- People only on the Credentials Roster are left out. The two rosters may be
+  in any order: people are matched on CIM.
+- Dashes in first and last names become spaces ("Mary-Jane" -> "Mary Jane").
 - The O365 email comes from the Credentials Roster, matched on CIM.
 - "Master" sheet: Trainer | CIM | First Name | Last Name | O365 email,
   grouped by trainer (A-Z), CIM ascending within each trainer.
@@ -18,11 +24,15 @@ moved columns in the rosters don't matter.
 Plain, deterministic code (no LLM): the same inputs always give the same
 file, and nothing in the rosters leaves this server.
 """
+import colorsys
+import os
 import re
+import xml.etree.ElementTree as ET
 from datetime import datetime
 
 import openpyxl
 from openpyxl.styles import Font
+from openpyxl.styles.colors import COLOR_INDEX
 
 from .workbook import WorkbookError, read_sheets
 
@@ -71,24 +81,115 @@ def _cim(value):
 
 
 def _table(path, wanted, label):
-    """Rows of the first sheet that has every wanted header, as dicts."""
+    """Rows of the first sheet that has every wanted header, as dicts with
+    "_sheet", "_row" (Excel row number) and "_cols" (key -> column number)."""
     try:
         sheets = read_sheets(path)
     except WorkbookError as e:
         raise MaestroError(f"{label}: {e}") from e
-    for rows in sheets.values():
+    for sheet, rows in sheets.items():
         for i, row in enumerate(rows[:10]):  # header within the first rows
             index = {_norm(h): n for n, h in enumerate(row) if _norm(h)}
             if all(_norm(h) in index for h in wanted.values()):
                 cols = {key: index[_norm(h)] for key, h in wanted.items()}
                 out = []
-                for r in rows[i + 1:]:
+                for n, r in enumerate(rows[i + 1:], start=i + 2):
                     rec = {k: (r[c] if c < len(r) else None) for k, c in cols.items()}
                     if any(_clean(v) for v in rec.values()):
+                        rec.update(_sheet=sheet, _row=n, _cols=cols)
                         out.append(rec)
                 return out
     missing = ", ".join(f'"{h}"' for h in wanted.values())
     raise MaestroError(f"{label}: couldn't find a header row with the columns {missing}.")
+
+
+DASHES = re.compile(r"[-\u2010-\u2015\u2212]+")
+
+
+def _name(value):
+    """'Mary-Jane ' -> 'Mary Jane' (any kind of dash, spaces tidied)."""
+    return re.sub(r"\s+", " ", DASHES.sub(" ", _clean(value))).strip()
+
+
+# ---------- red marks ----------
+
+_THEME_ORDER = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3",
+                "accent4", "accent5", "accent6", "hlink", "folHlink"]
+
+
+def _theme_colors(wb):
+    """Theme index -> RGB hex from the workbook's own theme."""
+    try:
+        root = ET.fromstring(wb.loaded_theme)
+    except Exception:
+        return {}
+    ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    scheme = root.find(f".//{ns}clrScheme")
+    if scheme is None:
+        return {}
+    named = {}
+    for el in scheme:
+        tag = el.tag.replace(ns, "")
+        srgb, sys_ = el.find(f"{ns}srgbClr"), el.find(f"{ns}sysClr")
+        if srgb is not None:
+            named[tag] = srgb.get("val")
+        elif sys_ is not None:
+            named[tag] = sys_.get("lastClr")
+    return {i: named[n] for i, n in enumerate(_THEME_ORDER) if named.get(n)}
+
+
+def _rgb(color, theme):
+    if color is None:
+        return None
+    try:
+        if color.type == "rgb" and isinstance(color.rgb, str):
+            return color.rgb[-6:]
+        if color.type == "indexed" and color.indexed < len(COLOR_INDEX):
+            return COLOR_INDEX[color.indexed][-6:]
+        if color.type == "theme":
+            return theme.get(color.theme)
+    except (TypeError, AttributeError):
+        pass
+    return None
+
+
+def is_red(hex6):
+    """Red-ish hue, from dark red to the light red Excel highlight (FFC7CE);
+    not orange, not grey."""
+    if not hex6 or len(hex6) != 6:
+        return False
+    try:
+        r, g, b = (int(hex6[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return False
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    hue = h * 360
+    return (hue <= 15 or hue >= 340) and s >= 0.2 and v >= 0.3
+
+
+def _red_rows(path, records):
+    """Excel row numbers whose Trainer/CIM/name cells are filled or written in red."""
+    if os.path.splitext(path)[1].lower() not in (".xlsx", ".xlsm") or not records:
+        return set()
+    wb = openpyxl.load_workbook(path)
+    theme = _theme_colors(wb)
+    red = set()
+    for rec in records:
+        ws = wb[rec["_sheet"]]
+        for c in rec["_cols"].values():
+            cell = ws.cell(rec["_row"], c + 1)
+            fill = cell.fill
+            if fill is not None and fill.fill_type and fill.fill_type != "none":
+                # solid fills use fgColor; pattern fills may use either
+                if is_red(_rgb(fill.fgColor, theme)) or (
+                        fill.fill_type != "solid" and is_red(_rgb(fill.bgColor, theme))):
+                    red.add(rec["_row"])
+                    break
+            if cell.font is not None and is_red(_rgb(cell.font.color, theme)):
+                red.add(rec["_row"])
+                break
+    wb.close()
+    return red
 
 
 def _sheet_title(trainer, suffix, used):
@@ -123,6 +224,9 @@ def build_onboarding(training_path, credentials_path, output_path):
     if not training:
         raise MaestroError("Training Roster: no people found under the header row.")
 
+    red_rows = _red_rows(training_path, training)
+    removed_red = []
+
     emails = {}
     for c in credentials:
         cim = _cim(c["cim"])
@@ -133,6 +237,9 @@ def build_onboarding(training_path, credentials_path, output_path):
     no_cim, dupes, no_email, no_trainer = 0, [], [], []
     for t in training:
         cim = _cim(t["cim"])
+        if t["_row"] in red_rows:
+            removed_red.append(cim if cim != "" else f"row {t['_row']}")
+            continue
         if cim == "":
             no_cim += 1
             continue
@@ -147,7 +254,7 @@ def build_onboarding(training_path, credentials_path, output_path):
         email = emails.get(cim, "")
         if not email:
             no_email.append(cim)
-        people.append((trainer, cim, _clean(t["first"]), _clean(t["last"]), email))
+        people.append((trainer, cim, _name(t["first"]), _name(t["last"]), email))
 
     people.sort(key=lambda p: (p[0].lower(), (0, p[1]) if isinstance(p[1], int) else (1, str(p[1]))))
 
@@ -184,6 +291,8 @@ def build_onboarding(training_path, credentials_path, output_path):
         notes.append(f"{no_cim} Training Roster row{'s' if no_cim > 1 else ''} without a CIM skipped")
     summary = (f"{len(people)} people, {len(groups)} trainer{'s' if len(groups) != 1 else ''}, "
                f"{sheets} trainer sheet{'s' if sheets != 1 else ''}.")
+    if removed_red:
+        summary += f" Left out {len(removed_red)} marked in red (CIM {few(removed_red)})."
     if notes:
         summary += " Check: " + "; ".join(notes) + "."
     return summary

@@ -158,3 +158,61 @@ def test_one_roster_alone_is_refused_and_nothing_saved(admin):
     }, follow_redirects=True)
     assert b"Choose the Credentials Roster file too" in r.data
     assert automations._load_reference() == before
+
+
+def styled_xlsx(rows, styles):
+    """styles: {(excel_row, col_letter): openpyxl style kwargs}"""
+    from openpyxl.styles import Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for r in rows:
+        ws.append(r)
+    for (row, col), st in styles.items():
+        cell = ws[f"{col}{row}"]
+        if "fill" in st:
+            cell.fill = PatternFill("solid", fgColor=st["fill"])
+        if "font" in st:
+            cell.font = Font(color=st["font"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_red_marks_dashes_and_any_order(admin):
+    header = ["Trainer", "CIM", "First Name", "Last Name", "Day 3 Notes"]
+    rows = [header,
+            ["Al Bee", 5, "Mary-Jane", "Smith–Lopez", ""],   # row 2: kept, dashes
+            ["Al Bee", 1, "Red", "Row", ""],                 # row 3: whole row red fill
+            ["Al Bee", 4, "Red", "Font", ""],                # row 4: red font on last name
+            ["Al Bee", 3, "Light", "Red", ""],               # row 5: Excel light red highlight
+            ["Al Bee", 2, "Notes", "Only", "Absent"],        # row 6: red note only -> kept
+            ["Al Bee", 6, "Orange", "Fill", ""]]             # row 7: orange -> kept
+    styles = {(3, c): {"fill": "FFFF0000"} for c in "ABCDE"}
+    styles[(4, "D")] = {"font": "FFC00000"}
+    styles[(5, "C")] = {"fill": "FFFFC7CE"}
+    styles[(6, "E")] = {"fill": "FFFF0000"}
+    styles[(7, "C")] = {"fill": "FFFFC000"}
+    creds = [["O365 email", "CIM"]] + [[f"p{c}@ac.example.com", c] for c in (6, 2, 5, 4, 3, 1)]
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (styled_xlsx(rows, styles), "t.xlsx"),
+        "credentials": (xlsx(creds), "c.xlsx"),
+    })
+    run_id = r.headers["Location"].split("run=")[1]
+    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
+    assert "3 people" in page and "Left out 3 marked in red (CIM 1, 4, 3)" in page
+    wb = openpyxl.load_workbook(io.BytesIO(admin.get(f"/automations/maestro/{run_id}/output").data))
+    master = list(wb["Master"].iter_rows(min_row=2, values_only=True))
+    assert master == [("Al Bee", 2, "Notes", "Only", "p2@ac.example.com"),
+                      ("Al Bee", 5, "Mary Jane", "Smith Lopez", "p5@ac.example.com"),
+                      ("Al Bee", 6, "Orange", "Fill", "p6@ac.example.com")]
+
+
+@pytest.mark.parametrize("hex6, red", [
+    ("FF0000", True), ("C00000", True), ("FFC7CE", True), ("9C0006", True),
+    ("FFC000", False), ("ED7D31", False), ("FFFFFF", False), ("000000", False),
+    ("808080", False), ("4472C4", False), ("FFFF00", False),
+])
+def test_is_red(hex6, red):
+    from automations import maestro
+    assert maestro.is_red(hex6) is red
