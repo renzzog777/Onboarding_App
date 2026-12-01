@@ -1,5 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Maestro{% endblock %}
+{% macro sheet_preview(sheets) -%}
+{% for sheet in sheets %}
+<p class="hint"><strong>Sheet &ldquo;{{ sheet['name'] }}&rdquo;</strong> &middot; {{ sheet['headers']|length }} columns &middot; {{ sheet['rows'] }} rows</p>
+{% if sheet['headers'] %}
+<div class="table-scroll">
+<table class="history-table preview-table">
+    <thead><tr>{% for h in sheet['headers'] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in sheet['preview'] %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+</table>
+</div>
+{% endif %}
+{% endfor %}
+{%- endmacro %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('automations.index') }}">Automations</a> / Maestro</p>
 <div class="card">
@@ -37,23 +52,25 @@
     {% if entry.get('error') %}
         <p class="error">{{ entry['error'] }}</p>
     {% else %}
-        {% for sheet in entry['sheets'] %}
-        <p class="hint"><strong>Sheet &ldquo;{{ sheet['name'] }}&rdquo;</strong> &middot; {{ sheet['headers']|length }} columns &middot; {{ sheet['rows'] }} rows</p>
-        {% if sheet['headers'] %}
-        <div class="table-scroll">
-        <table class="history-table preview-table">
-            <thead><tr>{% for h in sheet['headers'] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
-            <tbody>
-            {% for row in sheet['preview'] %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
-            </tbody>
-        </table>
-        </div>
-        {% endif %}
-        {% endfor %}
+        {{ sheet_preview(entry['sheets']) }}
     {% endif %}
     {% endfor %}
 </div>
 {% endif %}
+
+<div class="card" id="reference">
+    <h2>Reference Onboarding file</h2>
+    <p class="muted">Upload one finished Onboarding file, made by hand from a Training Roster and a Credentials Roster, so Maestro can be set up to build the same thing. You only need to do this once; uploading again replaces it.</p>
+    {% if reference %}
+    <p class="hint">Current: <a href="{{ url_for('automations.maestro_reference_download') }}">{{ reference['filename'] }}</a> &middot; uploaded {{ reference['uploaded_at'][:16].replace('T', ' ') }}</p>
+    {% if reference.get('error') %}<p class="error">{{ reference['error'] }}</p>{% else %}{{ sheet_preview(reference['sheets']) }}{% endif %}
+    {% endif %}
+    <form method="POST" action="{{ url_for('automations.maestro_reference_upload') }}" enctype="multipart/form-data">
+        <label for="reference-file">Onboarding file</label>
+        <input type="file" id="reference-file" name="reference" accept="{{ accept }}" required>
+        <button type="submit" class="{{ 'secondary' if reference }}">{{ 'Replace reference file' if reference else 'Upload reference file' }}</button>
+    </form>
+</div>
 
 {% if runs %}
 <div class="card">

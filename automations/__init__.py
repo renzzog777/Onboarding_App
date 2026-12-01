@@ -37,6 +37,9 @@ RUNS_DIR = os.environ.get(
     "MAESTRO_RUNS_DIR", os.path.join(BASE_DIR, "data", "automations", "maestro")
 )
 RUN_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
+# One example of a finished Onboarding file, uploaded once so the rules can
+# be checked against it. Replacing it overwrites the previous one.
+REFERENCE_DIR = os.path.join(RUNS_DIR, "reference")
 INPUTS = (
     ("training", "Training Roster"),
     ("credentials", "Credentials Roster"),
@@ -90,6 +93,14 @@ def _list_runs(limit=20):
     return runs
 
 
+def _load_reference():
+    path = os.path.join(REFERENCE_DIR, "reference.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return json.load(f)
+
+
 @bp.route("/")
 @admin_required
 def index():
@@ -108,7 +119,45 @@ def maestro_page():
         run=run,
         runs=_list_runs(),
         rules_ready=maestro.RULES_READY,
+        reference=_load_reference(),
     )
+
+
+@bp.route("/maestro/reference", methods=["POST"])
+@admin_required
+def maestro_reference_upload():
+    f = request.files.get("reference")
+    if not f or not f.filename:
+        flash("Choose the Onboarding file.")
+        return redirect(url_for(".maestro_page"))
+    if _ext(f.filename) not in ALLOWED_EXTENSIONS:
+        flash("Onboarding file: use an Excel (.xlsx, .xlsm, .xls) or .csv file.")
+        return redirect(url_for(".maestro_page"))
+    if os.path.isdir(REFERENCE_DIR):
+        shutil.rmtree(REFERENCE_DIR)
+    os.makedirs(REFERENCE_DIR)
+    stored = f"onboarding.{_ext(f.filename)}"
+    path = os.path.join(REFERENCE_DIR, stored)
+    f.save(path)
+    ref = {"filename": f.filename, "stored": stored,
+           "uploaded_at": datetime.now().isoformat(timespec="seconds")}
+    try:
+        ref["sheets"] = summarize(path)
+    except WorkbookError as e:
+        ref["error"] = str(e)
+    with open(os.path.join(REFERENCE_DIR, "reference.json"), "w") as out:
+        json.dump(ref, out, indent=2)
+    return redirect(url_for(".maestro_page") + "#reference")
+
+
+@bp.route("/maestro/reference/download")
+@admin_required
+def maestro_reference_download():
+    ref = _load_reference()
+    if not ref:
+        abort(404)
+    return send_file(os.path.join(REFERENCE_DIR, ref["stored"]), as_attachment=True,
+                     download_name=ref["filename"])
 
 
 @bp.route("/maestro/run", methods=["POST"])

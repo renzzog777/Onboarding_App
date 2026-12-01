@@ -18,7 +18,6 @@
             <a href="{{ url_for('index') }}">Home</a>
             <a href="{{ url_for('tests_start') }}">Onboarding Tests</a>
             <a href="{{ url_for('tutorials') }}">Tutorials and Chat Bot</a>
-            <a href="{{ url_for('automations.index') }}" class="{{ 'active' if request.path.startswith('/automations') }}">Automations</a>
             <span class="nav-divider" aria-hidden="true"></span>
             {% set on_admin_page = request.path.startswith('/admin') or request.path.startswith('/history') %}
             {% if session.get('is_admin') %}

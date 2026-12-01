@@ -38,8 +38,11 @@ def test_pages_need_admin(client):
         assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
 
 
-def test_nav_and_hub(admin):
-    assert b"Automations" in admin.get("/").data
+def test_home_tile_not_top_menu(admin):
+    page = admin.get("/").data.decode()
+    assert 'class="home-tile" href="/automations/"' in page
+    assert '<a href="/automations/" class=' not in page  # no top-bar link
+    assert "/automations/" not in admin.get("/tests").data.decode()
     assert b"Maestro" in admin.get("/automations/").data
 
 
@@ -77,3 +80,19 @@ def test_corrupt_workbook_reports_error(admin):
 def test_bad_run_id_is_404(admin):
     assert admin.get("/automations/maestro/../../etc/output").status_code == 404
     assert admin.get("/automations/maestro?run=nope").status_code == 404
+
+
+def test_reference_file_upload_and_replace(admin):
+    r = admin.post("/automations/maestro/reference", content_type="multipart/form-data", data={
+        "reference": (xlsx([["Name", "Username", "Course"], ["Ana", "ana1", "Intro"]]), "Onboarding Nov.xlsx"),
+    })
+    assert r.status_code == 302
+    page = admin.get("/automations/maestro").data.decode()
+    assert "Onboarding Nov.xlsx" in page and "Username" in page and "Replace reference file" in page
+    admin.post("/automations/maestro/reference", content_type="multipart/form-data", data={
+        "reference": (io.BytesIO(b"Name\nBo\n"), "Onboarding Dec.csv"),
+    })
+    page = admin.get("/automations/maestro").data.decode()
+    assert "Onboarding Dec.csv" in page and "Onboarding Nov.xlsx" not in page
+    d = admin.get("/automations/maestro/reference/download")
+    assert d.status_code == 200 and d.data == b"Name\nBo\n"
