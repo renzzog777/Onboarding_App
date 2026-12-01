@@ -123,16 +123,7 @@ def maestro_page():
     )
 
 
-@bp.route("/maestro/reference", methods=["POST"])
-@admin_required
-def maestro_reference_upload():
-    f = request.files.get("reference")
-    if not f or not f.filename:
-        flash("Choose the Onboarding file.")
-        return redirect(url_for(".maestro_page"))
-    if _ext(f.filename) not in ALLOWED_EXTENSIONS:
-        flash("Onboarding file: use an Excel (.xlsx, .xlsm, .xls) or .csv file.")
-        return redirect(url_for(".maestro_page"))
+def _save_reference(f):
     if os.path.isdir(REFERENCE_DIR):
         shutil.rmtree(REFERENCE_DIR)
     os.makedirs(REFERENCE_DIR)
@@ -147,7 +138,6 @@ def maestro_reference_upload():
         ref["error"] = str(e)
     with open(os.path.join(REFERENCE_DIR, "reference.json"), "w") as out:
         json.dump(ref, out, indent=2)
-    return redirect(url_for(".maestro_page") + "#reference")
 
 
 @bp.route("/maestro/reference/download")
@@ -163,16 +153,32 @@ def maestro_reference_download():
 @bp.route("/maestro/run", methods=["POST"])
 @admin_required
 def maestro_run():
-    files = {}
-    for key, label in INPUTS:
-        f = request.files.get(key)
-        if not f or not f.filename:
-            flash(f"Choose the {label} file.")
+    """One form for everything: the two rosters (both or neither) and, when
+    chosen, the reference Onboarding file. Every chosen file is saved."""
+    picked = lambda key: request.files.get(key) if request.files.get(key) and request.files[key].filename else None
+    reference = picked("reference")
+    files = {key: picked(key) for key, _ in INPUTS}
+    chosen = [key for key, f in files.items() if f]
+
+    if not reference and not chosen:
+        flash("Choose the Training Roster and the Credentials Roster.")
+        return redirect(url_for(".maestro_page"))
+    for key, label in INPUTS + (("reference", "Onboarding file"),):
+        f = reference if key == "reference" else files[key]
+        if f and _ext(f.filename) not in ALLOWED_EXTENSIONS:
+            flash(f"{label}: use an Excel (.xlsx, .xlsm, .xls) or .csv file. Nothing was uploaded.")
             return redirect(url_for(".maestro_page"))
-        if _ext(f.filename) not in ALLOWED_EXTENSIONS:
-            flash(f"{label}: use an Excel (.xlsx, .xlsm, .xls) or .csv file.")
-            return redirect(url_for(".maestro_page"))
-        files[key] = f
+    if chosen and len(chosen) < len(INPUTS):
+        missing = next(label for key, label in INPUTS if not files[key])
+        flash(f"Choose the {missing} file too. Nothing was uploaded.")
+        return redirect(url_for(".maestro_page"))
+
+    if reference:
+        _save_reference(reference)
+        if not chosen:
+            flash("Reference Onboarding file uploaded.")
+            return redirect(url_for(".maestro_page") + "#reference")
+        flash("Reference Onboarding file uploaded.")
 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
     run_path = os.path.join(RUNS_DIR, run_id)

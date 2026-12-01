@@ -19,16 +19,18 @@
 <p class="breadcrumb"><a href="{{ url_for('automations.index') }}">Automations</a> / Maestro</p>
 <div class="card">
     <h1>Maestro</h1>
-    <p class="muted">Upload the Training Roster and the Credentials Roster to build the Onboarding file.</p>
+    <p class="muted">Choose the Training Roster and the Credentials Roster, then click Upload and generate.</p>
 
     <form method="POST" action="{{ url_for('automations.maestro_run') }}" enctype="multipart/form-data">
         {% for key, label in inputs %}
         <label for="{{ key }}">{{ label }}</label>
-        <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}" required>
+        <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}">
         {% endfor %}
-        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB each.</p>
-        {% for message in get_flashed_messages() %}<p class="error">{{ message }}</p>{% endfor %}
-        <button type="submit">Generate Onboarding file</button>
+        <label for="reference-file">Reference Onboarding file <span class="muted">({{ 'optional, already uploaded' if reference else 'only needed once' }})</span></label>
+        <input type="file" id="reference-file" name="reference" accept="{{ accept }}">
+        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Every file you choose is uploaded when you click the button.</p>
+        {% for message in get_flashed_messages() %}<p class="{{ 'upload-ok' if message.endswith('uploaded.') else 'error' }}">{{ message }}</p>{% endfor %}
+        <button type="submit">Upload and generate</button>
     </form>
     {% if not rules_ready %}
     <p class="flash-note">Setup in progress: Maestro reads both files and shows what it found, but doesn&rsquo;t generate the Onboarding file yet.</p>
@@ -58,19 +60,13 @@
 </div>
 {% endif %}
 
+{% if reference %}
 <div class="card" id="reference">
     <h2>Reference Onboarding file</h2>
-    <p class="muted">Upload one finished Onboarding file, made by hand from a Training Roster and a Credentials Roster, so Maestro can be set up to build the same thing. You only need to do this once; uploading again replaces it.</p>
-    {% if reference %}
-    <p class="hint">Current: <a href="{{ url_for('automations.maestro_reference_download') }}">{{ reference['filename'] }}</a> &middot; uploaded {{ reference['uploaded_at'][:16].replace('T', ' ') }}</p>
+    <p class="hint">Current: <a href="{{ url_for('automations.maestro_reference_download') }}">{{ reference['filename'] }}</a> &middot; uploaded {{ reference['uploaded_at'][:16].replace('T', ' ') }}. To replace it, choose a new one in the form above.</p>
     {% if reference.get('error') %}<p class="error">{{ reference['error'] }}</p>{% else %}{{ sheet_preview(reference['sheets']) }}{% endif %}
-    {% endif %}
-    <form method="POST" action="{{ url_for('automations.maestro_reference_upload') }}" enctype="multipart/form-data">
-        <label for="reference-file">Onboarding file</label>
-        <input type="file" id="reference-file" name="reference" accept="{{ accept }}" required>
-        <button type="submit" class="{{ 'secondary' if reference }}">{{ 'Replace reference file' if reference else 'Upload reference file' }}</button>
-    </form>
 </div>
+{% endif %}
 
 {% if runs %}
 <div class="card">

@@ -83,16 +83,38 @@ def test_bad_run_id_is_404(admin):
 
 
 def test_reference_file_upload_and_replace(admin):
-    r = admin.post("/automations/maestro/reference", content_type="multipart/form-data", data={
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
         "reference": (xlsx([["Name", "Username", "Course"], ["Ana", "ana1", "Intro"]]), "Onboarding Nov.xlsx"),
     })
     assert r.status_code == 302
     page = admin.get("/automations/maestro").data.decode()
-    assert "Onboarding Nov.xlsx" in page and "Username" in page and "Replace reference file" in page
-    admin.post("/automations/maestro/reference", content_type="multipart/form-data", data={
+    assert "Onboarding Nov.xlsx" in page and "Username" in page and "already uploaded" in page
+    admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
         "reference": (io.BytesIO(b"Name\nBo\n"), "Onboarding Dec.csv"),
     })
     page = admin.get("/automations/maestro").data.decode()
     assert "Onboarding Dec.csv" in page and "Onboarding Nov.xlsx" not in page
     d = admin.get("/automations/maestro/reference/download")
     assert d.status_code == 200 and d.data == b"Name\nBo\n"
+
+
+def test_one_form_uploads_rosters_and_reference_together(admin):
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (xlsx([["Name"], ["Ana"]]), "t.xlsx"),
+        "credentials": (io.BytesIO(b"Name,User\nAna,a1\n"), "c.csv"),
+        "reference": (xlsx([["Trainer", "CIM"], ["Devon", 1]]), "Onboarding ref.xlsx"),
+    })
+    assert "run=" in r.headers["Location"]
+    page = admin.get(r.headers["Location"]).data.decode()
+    assert "Reference Onboarding file uploaded." in page
+    assert "t.xlsx" in page and "Onboarding ref.xlsx" in page
+
+
+def test_one_roster_alone_is_refused_and_nothing_saved(admin):
+    before = automations._load_reference()
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (xlsx([["Name"]]), "t.xlsx"),
+        "reference": (xlsx([["X"]]), "should-not-save.xlsx"),
+    }, follow_redirects=True)
+    assert b"Choose the Credentials Roster file too" in r.data
+    assert automations._load_reference() == before
