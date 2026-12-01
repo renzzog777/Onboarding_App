@@ -46,19 +46,59 @@ def test_home_tile_not_top_menu(admin):
     assert b"Maestro" in admin.get("/automations/").data
 
 
-def test_run_reads_both_files(admin):
+TRAINING = [
+    ["Trainer", "Training Supervisor", "CIM", "Rehire (Yes or No)", "First Name", "Last Name", "Email", "Status"],
+    ["Zoe Park", "Sup", 103.0, "No", "Cy", "Moe", "cy@gmail.com", "Ready"],
+    ["Al Bee", "Sup", 102.0, "No", "Bo", "Lu", "bo@gmail.com", "Pending"],
+    ["Al Bee", "Sup", 101.0, "No", "Ana", "Diaz", "ana.personal@example.org", "Ready"],
+] + [["Al Bee", "Sup", 200.0 + i, "No", f"F{i}", f"L{i}", "", "Ready"] for i in range(10)]
+CREDENTIALS = [
+    ["CIM", "First", "Last", "Fullname", "ADusername", "AD Password", "O365 email"],
+    [100.0, "Not", "Training", "", "", "", "not.training@ac.example.com"],
+    [101.0, "Ana", "Diaz", "", "", "", "ana.diaz@ac.example.com"],
+    ["102", "Bo", "Lu", "", "", "", "bo.lu@ac.example.com"],
+    [103.0, "Cy", "Moe", "", "", "", "cy.moe@ac.example.com"],
+] + [[200.0 + i, "", "", "", "", "", f"p{i}@ac.example.com"] for i in range(9)]  # CIM 209 has none
+
+
+def run_maestro(admin, training=TRAINING, credentials=CREDENTIALS):
     r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
-        "training": (xlsx([["Name", "Course"], ["Ana", "Intro"], ["Bo", "Intro"]]), "Training Roster.xlsx"),
-        "credentials": (io.BytesIO(b"Name,User\nAna,ana1\n"), "creds.csv"),
+        "training": (xlsx(training), "Training Roster.xlsx"),
+        "credentials": (xlsx(credentials), "Credentials.xlsx"),
     })
     assert r.status_code == 302
-    page = admin.get(r.headers["Location"]).data.decode()
-    assert "Training Roster.xlsx" in page and "creds.csv" in page
-    assert "Course" in page and "2 rows" in page and "ana1" in page
-    run_id = r.headers["Location"].split("run=")[1]
+    return r.headers["Location"].split("run=")[1]
+
+
+def test_generates_onboarding_file(admin):
+    run_id = run_maestro(admin)
+    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
+    assert "Onboarding file ready. 13 people, 2 trainers, 3 trainer sheets." in page
+    assert "1 without an O365 email" in page and "CIM 209" in page
+    out = admin.get(f"/automations/maestro/{run_id}/output")
+    wb = openpyxl.load_workbook(io.BytesIO(out.data))
+    assert wb.sheetnames == ["Master", "Al Bee 15", "Al Bee 25", "Zoe Park 15"]
+    master = list(wb["Master"].iter_rows(values_only=True))
+    assert master[0] == ("Trainer", "CIM", "First Name", "Last Name", "O365 email")
+    # grouped by trainer A-Z, CIM ascending; Pending people included
+    assert master[1] == ("Al Bee", 101, "Ana", "Diaz", "ana.diaz@ac.example.com")
+    assert master[2] == ("Al Bee", 102, "Bo", "Lu", "bo.lu@ac.example.com")
+    assert master[-1] == ("Zoe Park", 103, "Cy", "Moe", "cy.moe@ac.example.com")
+    assert 100 not in [r[1] for r in master]  # only on the Credentials Roster
+    first = list(wb["Al Bee 15"].iter_rows(values_only=True))
+    assert first[0][4] == "Email" and len(first) == 11
+    assert first[1] == (None, "Diaz", "Ana", None, "ana.diaz@ac.example.com", None, 101, None)
+    second = list(wb["Al Bee 25"].iter_rows(values_only=True))
+    assert len(second) == 3 and second[-1][6] == 209 and second[-1][4] is None
     assert admin.get(f"/automations/maestro/{run_id}/training").status_code == 200
     assert admin.post(f"/automations/maestro/{run_id}/delete").status_code == 302
     assert not os.path.exists(os.path.join(automations.RUNS_DIR, run_id))
+
+
+def test_missing_column_is_explained(admin):
+    run_id = run_maestro(admin, credentials=[["CIM", "Email"], [101, "x@y.com"]])
+    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
+    assert "Credentials Roster: couldn&#39;t find a header row" in page and "O365 email" in page
 
 
 def test_missing_or_wrong_file_is_refused(admin):

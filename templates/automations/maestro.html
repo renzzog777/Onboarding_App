@@ -41,7 +41,9 @@
 <div class="card">
     <h2>Run {{ run['created_at'].replace('T', ' ') }}</h2>
     {% if run['status'] == 'generated' %}
-        <p class="upload-ok">Onboarding file ready.{% if run['message'] %} {{ run['message'] }}{% endif %}</p>
+        {% set summary, _, check = run['message'].partition(' Check: ') %}
+        <p class="upload-ok">Onboarding file ready. {{ summary }}</p>
+        {% if check %}<p class="flash-note">Check: {{ check }}</p>{% endif %}
         <a class="btn" href="{{ url_for('automations.maestro_download', run_id=run['id'], kind='output') }}">Download {{ run['output'] }}</a>
     {% elif run['status'] == 'failed' %}
         <p class="error">{{ run['message'] }}</p>
