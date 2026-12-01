@@ -21,3 +21,4 @@ data/chatbot_*.lock
 data/*.db-shm
 data/*.db-wal
 data/automations/
+uploads/it_docs/

@@ -158,7 +158,7 @@ def test_upload_is_pending_then_indexed(admin):
     page = admin.get("/admin/resources").get_data(as_text=True)
     assert "Pending" in page
 
-    assert worker.run_pending(log=lambda m: None) == {rid: "indexed"}
+    assert worker.run_pending(log=lambda m: None) == {("tutorials", rid): "indexed"}
     doc = store.get(rid)
     assert doc["status"] == "indexed" and doc["chunks"] >= 1 and doc["pages"] == 1
     assert "Hold Shift" in store.read_markdown(rid)
@@ -194,7 +194,7 @@ def test_duplicate_upload_is_skipped(admin):
 def test_scanned_upload_shows_needs_ocr(admin):
     upload(admin, "Scan.pdf", make_pdf(SAFE_MODE, scanned=True))
     rid = rid_of("Scan")
-    assert worker.run_pending(log=lambda m: None) == {rid: "needs_ocr"}
+    assert worker.run_pending(log=lambda m: None) == {("tutorials", rid): "needs_ocr"}
     page = admin.get("/admin/resources").get_data(as_text=True)
     assert "Needs OCR" in page and "Retry" in page
 

@@ -889,3 +889,5 @@ textarea.markdown-editor {
 .maestro-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 .workspace-switch { text-align: center; margin: var(--space-8) auto 0; font-size: 0.9375rem; }
 .workspace-intro { text-align: center; margin: calc(-1 * var(--space-5)) auto var(--space-6); }
+.it-doc-list { margin: 0; padding-left: 1.2em; }
+.it-doc-list li { margin: var(--space-1) 0; }

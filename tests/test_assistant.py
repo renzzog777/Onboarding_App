@@ -281,7 +281,7 @@ def test_one_source_per_guide_with_its_best_section():
 
 def test_much_weaker_chunks_are_left_out(monkeypatch):
     hits = [{"distance": d, "words": 100} for d in (0.20, 0.28, 0.40, 0.45)]
-    monkeypatch.setattr(chatbot.kb_store, "search", lambda v, k: hits)
+    monkeypatch.setattr(chatbot.kb_store, "search", lambda v, k, col="tutorials": hits)
     picked, _ = chatbot.retrieve("q", [])
     assert [h["distance"] for h in picked] == [0.20, 0.28]
 

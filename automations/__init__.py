@@ -16,7 +16,6 @@ import re
 import secrets
 import shutil
 from datetime import datetime
-from functools import wraps
 
 from flask import (
     Blueprint,
@@ -29,6 +28,8 @@ from flask import (
     session,
     url_for,
 )
+
+from auth import admin_required
 
 from . import maestro
 from .workbook import ALLOWED_EXTENSIONS
@@ -44,16 +45,6 @@ INPUTS = (
 )
 
 bp = Blueprint("automations", __name__, url_prefix="/automations")
-
-
-def admin_required(view):
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if not session.get("is_admin"):
-            return redirect(url_for("admin_login", next=request.path))
-        return view(*args, **kwargs)
-
-    return wrapped
 
 
 def _ext(filename):

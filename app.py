@@ -37,6 +37,7 @@ from werkzeug.utils import secure_filename
 
 import automations
 import chatbot
+import it_knowledge
 import database as db
 import network_lookup
 import pdf_report
@@ -103,6 +104,7 @@ os.makedirs(THUMBNAIL_DIR, exist_ok=True)
 
 app.register_blueprint(chatbot.bp)
 app.register_blueprint(automations.bp)
+app.register_blueprint(it_knowledge.bp)
 
 TEST_ORDER = db.TEST_ORDER  # ["mouse", "keyboard", "headset", "webcam", "network"]
 
@@ -439,7 +441,8 @@ def admin_login():
 @app.route("/it")
 @admin_required
 def it_workspace():
-    """IT department workspace: History, Manage Tutorials, Automations.
+    """IT department workspace: IT Chat Bot, Manage IT Knowledge, History,
+    Manage Tutorials, Automations.
     Same password and session as the former Admin pages."""
     return render_template("it_workspace.html")
 

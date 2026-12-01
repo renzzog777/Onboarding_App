@@ -63,7 +63,7 @@
             chip.textContent = s.section ? s.title + " → " + s.section : s.title;
             if (s.url) {
                 chip.href = s.url;
-                chip.title = "Download the PDF";
+                chip.title = "Download the source document";
             }
             wrap.appendChild(chip);
         });

@@ -52,10 +52,25 @@ def worker_lock(blocking=True):
 # -------------------------------------------------------------- one guide
 
 
-def _resource(resource_id):
+def _resource(resource_id, col=config.TUTORIALS):
     import database as db
 
-    return db.get_resource(resource_id)
+    return db.get_resource(resource_id) if col == config.TUTORIALS else db.get_it_doc(resource_id)
+
+
+def _source_markdown(resource, col):
+    """Markdown from the uploaded original, plus document fields to store.
+    PDFs are converted; an IT Markdown upload is used as it is."""
+    kind = resource["file_type"] if col == config.IT else "pdf"
+    path = os.path.join(config.source_dir(col), resource["filename"])
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"File missing on disk: {resource['filename']}")
+    if kind == "md":
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            text = f.read().replace("\r\n", "\n")
+        return text, {"md_edited": 0}
+    conv = pdf_to_markdown(path)
+    return conv.markdown, {"pages": conv.pages, "chars_per_page": conv.chars_per_page, "md_edited": 0}
 
 
 def embed_texts(chunks, title):
@@ -65,61 +80,58 @@ def embed_texts(chunks, title):
     return llm.embed([f"{title} › {c['section']}\n\n{c['text']}" for c in chunks])
 
 
-def process(resource_id, log=print):
+def process(resource_id, log=print, col=config.TUTORIALS):
     """Convert (or reuse edited Markdown), chunk, embed, store. Always leaves
     the guide in a final status; never raises for a per-guide problem."""
     from ai import llm
 
-    resource = _resource(resource_id)
+    resource = _resource(resource_id, col)
     if resource is None:  # deleted meanwhile
-        store.delete_document(resource_id)
+        store.delete_document(resource_id, col=col)
         return None
     title = resource["title"]
-    doc = store.get(resource_id) or {}
-    store.set_status(resource_id, store.PROCESSING)
+    doc = store.get(resource_id, col=col) or {}
+    store.set_status(resource_id, store.PROCESSING, col=col)
     started = time.time()
     try:
         fields = {}
-        markdown = store.read_markdown(resource_id) if doc.get("md_edited") else None
+        markdown = store.read_markdown(resource_id, col=col) if doc.get("md_edited") else None
         if markdown is None:
-            pdf = os.path.join(config.TUTORIALS_DIR, resource["filename"])
-            if not os.path.exists(pdf):
-                raise FileNotFoundError(f"PDF missing on disk: {resource['filename']}")
-            conv = pdf_to_markdown(pdf)
-            markdown = conv.markdown
-            fields = {"pages": conv.pages, "chars_per_page": conv.chars_per_page, "md_edited": 0}
-        md_file = store.write_markdown(resource_id, markdown)
+            markdown, fields = _source_markdown(resource, col)
+        md_file = store.write_markdown(resource_id, markdown, col=col)
         chunks = chunk_markdown(markdown, title)
         if not chunks:
             raise ValueError("The Markdown has no text to index.")
         vectors = embed_texts(chunks, title)
         store.replace_chunks(
             resource_id, title, chunks, vectors,
-            model=llm.setting("EMBED_MODEL"), md_path=md_file, **fields,
+            model=llm.setting("EMBED_MODEL"), col=col, md_path=md_file, **fields,
         )
-        log(f"kb: indexed {resource_id} ({title}): {len(chunks)} chunks in {time.time() - started:.1f}s")
+        log(f"kb[{col}]: indexed {resource_id} ({title}): {len(chunks)} chunks in {time.time() - started:.1f}s")
         return store.INDEXED
     except NeedsOCR as exc:
-        store.set_status(resource_id, store.NEEDS_OCR, str(exc))
-        log(f"kb: {resource_id} ({title}) needs OCR")
+        store.set_status(resource_id, store.NEEDS_OCR, str(exc), col=col)
+        log(f"kb[{col}]: {resource_id} ({title}) needs OCR")
         return store.NEEDS_OCR
     except Exception as exc:  # one bad guide must not stop the queue
         msg = str(exc) or type(exc).__name__
-        store.set_status(resource_id, store.FAILED, msg[:500])
-        log(f"kb: FAILED {resource_id} ({title}): {msg}")
+        store.set_status(resource_id, store.FAILED, msg[:500], col=col)
+        log(f"kb[{col}]: FAILED {resource_id} ({title}): {msg}")
         return store.FAILED
 
 
-def run_pending(log=print):
-    """Index every pending guide, re-checking until none is left."""
+def run_pending(log=print, cols=config.COLLECTIONS):
+    """Index every pending document of both knowledge bases, re-checking
+    until none is left. Returns {(collection, id): status}."""
     results = {}
-    with worker_lock():
+    with worker_lock():  # one model job at a time for both
         while True:
-            ids = [i for i in store.ids_with_status(store.PENDING) if i not in results]
-            if not ids:
+            todo = [(col, i) for col in cols
+                    for i in store.ids_with_status(store.PENDING, col=col) if (col, i) not in results]
+            if not todo:
                 break
-            for rid in ids:
-                results[rid] = process(rid, log=log)
+            for col, rid in todo:
+                results[(col, rid)] = process(rid, log=log, col=col)
     return results
 
 
@@ -132,7 +144,8 @@ def spawn():
 
     os.makedirs(config.KB_DIR, exist_ok=True)
     env = dict(os.environ)
-    env.update(KB_DATA_DIR=config.DATA_DIR, KB_TUTORIALS_DIR=config.TUTORIALS_DIR, APP_DB_PATH=db.DB_PATH)
+    env.update(KB_DATA_DIR=config.DATA_DIR, KB_TUTORIALS_DIR=config.TUTORIALS_DIR,
+               KB_IT_DOCS_DIR=config.IT_DOCS_DIR, APP_DB_PATH=db.DB_PATH)
     log = open(config.LOG_FILE, "a")
     try:
         proc = subprocess.Popen(
@@ -147,8 +160,8 @@ def spawn():
     return proc
 
 
-def enqueue_and_spawn(resource_id, pdf_sha256=None, *, keep_edits=True):
-    store.enqueue(resource_id, pdf_sha256, keep_edits=keep_edits)
+def enqueue_and_spawn(resource_id, pdf_sha256=None, *, keep_edits=True, col=config.TUTORIALS):
+    store.enqueue(resource_id, pdf_sha256, keep_edits=keep_edits, col=col)
     spawn()
 
 
@@ -158,8 +171,9 @@ def startup():
     try:
         with worker_lock(blocking=False) as free:
             if free:
-                store.requeue_stuck()
-        if store.ids_with_status(store.PENDING):
+                for col in config.COLLECTIONS:
+                    store.requeue_stuck(col=col)
+        if any(store.ids_with_status(store.PENDING, col=col) for col in config.COLLECTIONS):
             spawn()
     except Exception as exc:  # never block the web app from starting
         print(f"kb: startup check failed: {exc}")

@@ -59,6 +59,21 @@ def init_db():
         )
         """
     )
+    # IT knowledge base documents (IT Workspace chat bot). Kept apart from
+    # `resources` so they never appear on the public Tutorials page.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS it_docs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            file_type TEXT NOT NULL,          -- 'pdf' | 'md'
+            filename TEXT NOT NULL,
+            original_filename TEXT NOT NULL,
+            sha256 TEXT,
+            uploaded_at TEXT NOT NULL
+        )
+        """
+    )
     # Lightweight migration for databases created before the thumbnail
     # column existed - CREATE TABLE IF NOT EXISTS above won't add it to an
     # already-existing table, so add it here and ignore the error if it's
@@ -232,5 +247,49 @@ def replace_resource_file(resource_id, filename, original_filename, sha256, thum
 def delete_resource(resource_id):
     conn = get_conn()
     conn.execute("DELETE FROM resources WHERE id = ?", (resource_id,))
+    conn.commit()
+    conn.close()
+
+
+# --- IT knowledge base documents (PDF or Markdown) ---
+
+
+def add_it_doc(title, file_type, filename, original_filename, sha256):
+    conn = get_conn()
+    cur = conn.execute(
+        """INSERT INTO it_docs (title, file_type, filename, original_filename, sha256, uploaded_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (title, file_type, filename, original_filename, sha256, _now()),
+    )
+    conn.commit()
+    doc_id = cur.lastrowid
+    conn.close()
+    return doc_id
+
+
+def list_it_docs():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM it_docs ORDER BY title COLLATE NOCASE").fetchall()
+    conn.close()
+    return rows
+
+
+def get_it_doc(doc_id):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM it_docs WHERE id = ?", (doc_id,)).fetchone()
+    conn.close()
+    return row
+
+
+def find_it_doc_by_sha256(sha256):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM it_docs WHERE sha256 = ?", (sha256,)).fetchone()
+    conn.close()
+    return row
+
+
+def delete_it_doc(doc_id):
+    conn = get_conn()
+    conn.execute("DELETE FROM it_docs WHERE id = ?", (doc_id,))
     conn.commit()
     conn.close()
