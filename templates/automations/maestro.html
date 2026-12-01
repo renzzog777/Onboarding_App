@@ -1,20 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Maestro{% endblock %}
-{% macro sheet_preview(sheets) -%}
-{% for sheet in sheets %}
-<p class="hint"><strong>Sheet &ldquo;{{ sheet['name'] }}&rdquo;</strong> &middot; {{ sheet['headers']|length }} columns &middot; {{ sheet['rows'] }} rows</p>
-{% if sheet['headers'] %}
-<div class="table-scroll">
-<table class="history-table preview-table">
-    <thead><tr>{% for h in sheet['headers'] %}<th>{{ h }}</th>{% endfor %}</tr></thead>
-    <tbody>
-    {% for row in sheet['preview'] %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
-    </tbody>
-</table>
-</div>
-{% endif %}
-{% endfor %}
-{%- endmacro %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('automations.index') }}">Automations</a> / Maestro</p>
 <div class="card">
@@ -26,15 +11,10 @@
         <label for="{{ key }}">{{ label }}</label>
         <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}">
         {% endfor %}
-        <label for="reference-file">Reference Onboarding file <span class="muted">({{ 'optional, already uploaded' if reference else 'only needed once' }})</span></label>
-        <input type="file" id="reference-file" name="reference" accept="{{ accept }}">
         <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Every file you choose is uploaded when you click the button.</p>
-        {% for message in get_flashed_messages() %}<p class="{{ 'upload-ok' if message.endswith('uploaded.') else 'error' }}">{{ message }}</p>{% endfor %}
+        {% for message in get_flashed_messages() %}<p class="error">{{ message }}</p>{% endfor %}
         <button type="submit">Upload and generate</button>
     </form>
-    {% if not rules_ready %}
-    <p class="flash-note">Setup in progress: Maestro reads both files and shows what it found, but doesn&rsquo;t generate the Onboarding file yet.</p>
-    {% endif %}
 </div>
 
 {% if run %}
@@ -51,22 +31,7 @@
         <p class="flash-note">{{ run['message'] }}</p>
     {% endif %}
 
-    {% for key, entry in run['inputs'].items() %}
-    <h3>{{ entry['label'] }} <span class="muted">&middot; {{ entry['filename'] }}</span></h3>
-    {% if entry.get('error') %}
-        <p class="error">{{ entry['error'] }}</p>
-    {% else %}
-        {{ sheet_preview(entry['sheets']) }}
-    {% endif %}
-    {% endfor %}
-</div>
-{% endif %}
-
-{% if reference %}
-<div class="card" id="reference">
-    <h2>Reference Onboarding file</h2>
-    <p class="hint">Current: <a href="{{ url_for('automations.maestro_reference_download') }}">{{ reference['filename'] }}</a> &middot; uploaded {{ reference['uploaded_at'][:16].replace('T', ' ') }}. To replace it, choose a new one in the form above.</p>
-    {% if reference.get('error') %}<p class="error">{{ reference['error'] }}</p>{% else %}{{ sheet_preview(reference['sheets']) }}{% endif %}
+    <p class="hint">From {% for key, entry in run['inputs'].items() %}<a href="{{ url_for('automations.maestro_download', run_id=run['id'], kind=key) }}">{{ entry['filename'] }}</a>{{ ' and ' if loop.first }}{% endfor %}.</p>
 </div>
 {% endif %}
 

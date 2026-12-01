@@ -1,10 +1,9 @@
 """Reading spreadsheets (.xlsx/.xlsm with openpyxl, .xls with xlrd if
-installed, .csv) into plain rows, plus a short summary for the Maestro page."""
+installed, .csv) into plain rows."""
 import csv
 import os
 
 ALLOWED_EXTENSIONS = {"xlsx", "xlsm", "xls", "csv"}
-PREVIEW_ROWS = 5
 
 
 class WorkbookError(Exception):
@@ -39,36 +38,3 @@ def read_sheets(path):
     except Exception as e:  # corrupt or password-protected files
         raise WorkbookError(f"Could not read the file ({e.__class__.__name__}).") from e
     raise WorkbookError("Unsupported file type.")
-
-
-def _blank(row):
-    return all(v is None or str(v).strip() == "" for v in row)
-
-
-def _cell(v):
-    if v is None:
-        return ""
-    if hasattr(v, "strftime"):
-        return v.strftime("%Y-%m-%d")
-    return str(v)
-
-
-def summarize(path):
-    """Per sheet: header row (first non-blank row), data row count and a
-    few sample rows, for the page to show what was read."""
-    out = []
-    for name, rows in read_sheets(path).items():
-        rows = [r for r in rows if not _blank(r)]
-        if not rows:
-            out.append({"name": name, "headers": [], "rows": 0, "preview": []})
-            continue
-        width = max(len(r) for r in rows)
-        rows = [list(r) + [None] * (width - len(r)) for r in rows]
-        header, data = rows[0], rows[1:]
-        out.append({
-            "name": name,
-            "headers": [_cell(h) for h in header],
-            "rows": len(data),
-            "preview": [[_cell(v) for v in r] for r in data[:PREVIEW_ROWS]],
-        })
-    return out

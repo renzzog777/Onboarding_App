@@ -6,7 +6,7 @@ Admin-only Automations module. Each automation is a section of the
 Maestro: takes the Training Roster and the Credentials Roster (Excel or CSV)
 and builds the Onboarding file (automations/maestro.py holds the rules).
 Every run is kept in its own folder under data/automations/maestro/<run id>/
-with the two inputs and, once generated, the output. The rosters hold
+with the two inputs and the output. The rosters hold
 personal data, so the pages are admin-only and each run can be deleted.
 """
 import json
@@ -30,16 +30,13 @@ from flask import (
 )
 
 from . import maestro
-from .workbook import ALLOWED_EXTENSIONS, WorkbookError, summarize
+from .workbook import ALLOWED_EXTENSIONS
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNS_DIR = os.environ.get(
     "MAESTRO_RUNS_DIR", os.path.join(BASE_DIR, "data", "automations", "maestro")
 )
 RUN_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
-# One example of a finished Onboarding file, uploaded once so the rules can
-# be checked against it. Replacing it overwrites the previous one.
-REFERENCE_DIR = os.path.join(RUNS_DIR, "reference")
 INPUTS = (
     ("training", "Training Roster"),
     ("credentials", "Credentials Roster"),
@@ -93,14 +90,6 @@ def _list_runs(limit=20):
     return runs
 
 
-def _load_reference():
-    path = os.path.join(REFERENCE_DIR, "reference.json")
-    if not os.path.exists(path):
-        return None
-    with open(path) as f:
-        return json.load(f)
-
-
 @bp.route("/")
 @admin_required
 def index():
@@ -118,67 +107,22 @@ def maestro_page():
         accept=",".join("." + e for e in sorted(ALLOWED_EXTENSIONS)),
         run=run,
         runs=_list_runs(),
-        rules_ready=maestro.RULES_READY,
-        reference=_load_reference(),
     )
-
-
-def _save_reference(f):
-    if os.path.isdir(REFERENCE_DIR):
-        shutil.rmtree(REFERENCE_DIR)
-    os.makedirs(REFERENCE_DIR)
-    stored = f"onboarding.{_ext(f.filename)}"
-    path = os.path.join(REFERENCE_DIR, stored)
-    f.save(path)
-    ref = {"filename": f.filename, "stored": stored,
-           "uploaded_at": datetime.now().isoformat(timespec="seconds")}
-    try:
-        ref["sheets"] = summarize(path)
-    except WorkbookError as e:
-        ref["error"] = str(e)
-    with open(os.path.join(REFERENCE_DIR, "reference.json"), "w") as out:
-        json.dump(ref, out, indent=2)
-
-
-@bp.route("/maestro/reference/download")
-@admin_required
-def maestro_reference_download():
-    ref = _load_reference()
-    if not ref:
-        abort(404)
-    return send_file(os.path.join(REFERENCE_DIR, ref["stored"]), as_attachment=True,
-                     download_name=ref["filename"])
 
 
 @bp.route("/maestro/run", methods=["POST"])
 @admin_required
 def maestro_run():
-    """One form for everything: the two rosters (both or neither) and, when
-    chosen, the reference Onboarding file. Every chosen file is saved."""
     picked = lambda key: request.files.get(key) if request.files.get(key) and request.files[key].filename else None
-    reference = picked("reference")
     files = {key: picked(key) for key, _ in INPUTS}
-    chosen = [key for key, f in files.items() if f]
-
-    if not reference and not chosen:
-        flash("Choose the Training Roster and the Credentials Roster.")
-        return redirect(url_for(".maestro_page"))
-    for key, label in INPUTS + (("reference", "Onboarding file"),):
-        f = reference if key == "reference" else files[key]
-        if f and _ext(f.filename) not in ALLOWED_EXTENSIONS:
+    for key, label in INPUTS:
+        if not files[key]:
+            flash(f"Choose the {label} file too. Nothing was uploaded."
+                  if any(files.values()) else "Choose the Training Roster and the Credentials Roster.")
+            return redirect(url_for(".maestro_page"))
+        if _ext(files[key].filename) not in ALLOWED_EXTENSIONS:
             flash(f"{label}: use an Excel (.xlsx, .xlsm, .xls) or .csv file. Nothing was uploaded.")
             return redirect(url_for(".maestro_page"))
-    if chosen and len(chosen) < len(INPUTS):
-        missing = next(label for key, label in INPUTS if not files[key])
-        flash(f"Choose the {missing} file too. Nothing was uploaded.")
-        return redirect(url_for(".maestro_page"))
-
-    if reference:
-        _save_reference(reference)
-        if not chosen:
-            flash("Reference Onboarding file uploaded.")
-            return redirect(url_for(".maestro_page") + "#reference")
-        flash("Reference Onboarding file uploaded.")
 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
     run_path = os.path.join(RUNS_DIR, run_id)
@@ -193,31 +137,23 @@ def maestro_run():
         path = os.path.join(run_path, stored)
         f.save(path)
         paths[key] = path
-        entry = {"label": label, "filename": f.filename, "stored": stored}
-        try:
-            entry["sheets"] = summarize(path)
-        except WorkbookError as e:
-            entry["error"] = str(e)
-            run["status"] = "failed"
-            run["message"] = f"{label}: {e}"
-        run["inputs"][key] = entry
+        run["inputs"][key] = {"label": label, "filename": f.filename, "stored": stored}
 
-    if run["status"] != "failed":
-        out_name = maestro.output_filename()
-        try:
-            stats = maestro.build_onboarding(
-                paths["training"], paths["credentials"], os.path.join(run_path, out_name)
-            )
-            run["status"] = "generated"
-            run["output"] = out_name
-            run["message"] = stats or ""
-        except NotImplementedError:
-            run["status"] = "read"
-            run["message"] = ("Both files were read. The Onboarding file rules are not "
-                              "set up yet, so no output was generated.")
-        except maestro.MaestroError as e:
-            run["status"] = "failed"
-            run["message"] = str(e)
+    out_name = maestro.output_filename()
+    try:
+        stats = maestro.build_onboarding(
+            paths["training"], paths["credentials"], os.path.join(run_path, out_name)
+        )
+        run["status"] = "generated"
+        run["output"] = out_name
+        run["message"] = stats or ""
+    except NotImplementedError:
+        run["status"] = "read"
+        run["message"] = ("Both files were read. The Onboarding file rules are not "
+                          "set up yet, so no output was generated.")
+    except maestro.MaestroError as e:
+        run["status"] = "failed"
+        run["message"] = str(e)
 
     _save_run(run)
     return redirect(url_for(".maestro_page", run=run_id))
