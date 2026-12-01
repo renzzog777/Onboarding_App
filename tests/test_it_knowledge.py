@@ -237,7 +237,8 @@ def test_chat_page_states(it, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
     assert "No documents yet" in it.get("/it/chat").data.decode()
     upload(it, ("VPN.md", VPN_MD.encode()))
-    assert "once the documents have been indexed" in it.get("/it/chat").data.decode()
+    page = it.get("/it/chat").data.decode()
+    assert "0 of 1 ready" in page and "updates by itself" in page and 'data-status="/it/knowledge/status"' in page
     worker.run_pending(log=lambda m: None)
     page = it.get("/it/chat").data.decode()
     assert 'data-endpoint="/it/chat/ask"' in page and "not indexed yet" not in page
