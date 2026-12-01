@@ -77,7 +77,7 @@ def test_generates_onboarding_file(admin):
     assert "1 without an O365 email" in page and "CIM 209" in page
     out = admin.get(f"/automations/maestro/{run_id}/output")
     wb = openpyxl.load_workbook(io.BytesIO(out.data))
-    assert wb.sheetnames == ["Master", "Al Bee 15", "Al Bee 25", "Zoe Park 15"]
+    assert wb.sheetnames == ["Master", "Al Bee 1 of 2", "Al Bee 2 of 2", "Zoe Park 1 of 1"]
     master = list(wb["Master"].iter_rows(values_only=True))
     assert master[0] == ("Trainer", "CIM", "First Name", "Last Name", "O365 email")
     # grouped by trainer A-Z, CIM ascending; Pending people included
@@ -85,10 +85,10 @@ def test_generates_onboarding_file(admin):
     assert master[2] == ("Al Bee", 102, "Bo", "Lu", "bo.lu@ac.example.com")
     assert master[-1] == ("Zoe Park", 103, "Cy", "Moe", "cy.moe@ac.example.com")
     assert 100 not in [r[1] for r in master]  # only on the Credentials Roster
-    first = list(wb["Al Bee 15"].iter_rows(values_only=True))
+    first = list(wb["Al Bee 1 of 2"].iter_rows(values_only=True))
     assert first[0][4] == "Email" and len(first) == 11
     assert first[1] == (None, "Diaz", "Ana", None, "ana.diaz@ac.example.com", None, 101, None)
-    second = list(wb["Al Bee 25"].iter_rows(values_only=True))
+    second = list(wb["Al Bee 2 of 2"].iter_rows(values_only=True))
     assert len(second) == 3 and second[-1][6] == 209 and second[-1][4] is None
     assert admin.get(f"/automations/maestro/{run_id}/training").status_code == 200
     assert admin.post(f"/automations/maestro/{run_id}/delete").status_code == 302
@@ -196,3 +196,30 @@ def test_red_marks_dashes_and_any_order(admin):
 def test_is_red(hex6, red):
     from automations import maestro
     assert maestro.is_red(hex6) is red
+
+
+def test_class_csvs_zip(admin):
+    import csv
+    import zipfile
+    run_id = run_maestro(admin)
+    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
+    assert "Download class CSVs (ZIP)" in page
+    r = admin.get(f"/automations/maestro/{run_id}/classes")
+    assert r.status_code == 200 and r.mimetype == "application/zip"
+    assert "_classes.zip" in r.headers["Content-Disposition"]
+    zf = zipfile.ZipFile(io.BytesIO(r.data))
+    assert zf.namelist() == ["Al Bee 1 of 2.csv", "Al Bee 2 of 2.csv", "Zoe Park 1 of 1.csv"]
+    raw = zf.read("Al Bee 1 of 2.csv")
+    assert not raw.startswith(b"\xef\xbb\xbf")
+    rows = list(csv.reader(io.StringIO(raw.decode("utf-8"))))
+    assert rows[0] == ["DSID", "Last Name", "First Name", "Preferred Name", "Email",
+                       "Training Class ID (if applicable)", "Employee ID", "Support Email"]
+    assert rows[1] == ["", "Diaz", "Ana", "", "ana.diaz@ac.example.com", "", "101", ""]
+    assert len(rows) == 11
+    last = list(csv.reader(io.StringIO(zf.read("Al Bee 2 of 2.csv").decode())))
+    assert len(last) == 3 and last[-1][6] == "209" and last[-1][4] == ""
+
+
+def test_no_classes_zip_without_output(admin):
+    run_id = run_maestro(admin, credentials=[["CIM", "Email"], [101, "x@y.com"]])  # fails
+    assert admin.get(f"/automations/maestro/{run_id}/classes").status_code == 404

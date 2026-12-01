@@ -886,3 +886,4 @@ textarea.markdown-editor {
 .automations-menu { margin-top: var(--space-6); margin-inline: 0; }
 .breadcrumb { font-size: 0.875rem; color: var(--muted); margin-bottom: var(--space-3); }
 .breadcrumb a { text-decoration: none; }
+.maestro-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }

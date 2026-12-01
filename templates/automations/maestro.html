@@ -24,7 +24,11 @@
         {% set summary, _, check = run['message'].partition(' Check: ') %}
         <p class="upload-ok">Onboarding file ready. {{ summary }}</p>
         {% if check %}<p class="flash-note">Check: {{ check }}</p>{% endif %}
-        <a class="btn" href="{{ url_for('automations.maestro_download', run_id=run['id'], kind='output') }}">Download {{ run['output'] }}</a>
+        <div class="maestro-actions">
+            <a class="btn" href="{{ url_for('automations.maestro_download', run_id=run['id'], kind='output') }}">Download {{ run['output'] }}</a>
+            <a class="btn secondary" href="{{ url_for('automations.maestro_download', run_id=run['id'], kind='classes') }}">Download class CSVs (ZIP)</a>
+        </div>
+        <p class="muted hint">Check the Onboarding file first; the ZIP has one CSV per class tab, exactly as in the file.</p>
     {% elif run['status'] == 'failed' %}
         <p class="error">{{ run['message'] }}</p>
     {% else %}
@@ -50,7 +54,7 @@
             <td><a href="{{ url_for('automations.maestro_download', run_id=r['id'], kind=key) }}">{{ r['inputs'][key]['filename'] }}</a></td>
             {% endfor %}
             <td>
-                {% if r['status'] == 'generated' %}<a href="{{ url_for('automations.maestro_download', run_id=r['id'], kind='output') }}">{{ r['output'] }}</a>
+                {% if r['status'] == 'generated' %}<a href="{{ url_for('automations.maestro_download', run_id=r['id'], kind='output') }}">{{ r['output'] }}</a> &middot; <a href="{{ url_for('automations.maestro_download', run_id=r['id'], kind='classes') }}">CSVs</a>
                 {% elif r['status'] == 'failed' %}<span class="status-pill FAIL">Failed</span>
                 {% else %}<span class="status-pill in_progress">Read only</span>{% endif %}
             </td>

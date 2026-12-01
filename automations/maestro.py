@@ -13,9 +13,9 @@ the admin's rules of 2026-12-01):
 - The O365 email comes from the Credentials Roster, matched on CIM.
 - "Master" sheet: Trainer | CIM | First Name | Last Name | O365 email,
   grouped by trainer (A-Z), CIM ascending within each trainer.
-- Then, per trainer, sheets of up to 10 people in the same order, named
-  "<Trainer> 15", "<Trainer> 25", "<Trainer> 35", ... with the account
-  request columns; only Last Name, First Name, Email and Employee ID (CIM)
+- Then, per trainer, class sheets of up to 10 people in the same order,
+  named "<Trainer> 1 of 5", "<Trainer> 2 of 5", ... (Excel forbids "/" in
+  sheet names, so not "1/5"), with the account request columns; only Last Name, First Name, Email and Employee ID (CIM)
   are filled.
 
 Columns are found by their header text (any order, any case), so extra or
@@ -39,7 +39,6 @@ from .workbook import WorkbookError, read_sheets
 RULES_READY = True
 
 GROUP_SIZE = 10
-FIRST_SUFFIX, SUFFIX_STEP = 15, 10
 
 MASTER_HEADERS = ["Trainer", "CIM", "First Name", "Last Name", "O365 email"]
 GROUP_HEADERS = ["DSID", "Last Name", "First Name", "Preferred Name", "Email",
@@ -194,7 +193,7 @@ def _red_rows(path, records):
 
 def _sheet_title(trainer, suffix, used):
     base = re.sub(r"[\[\]:*?/\\]", "", trainer).strip() or "No trainer"
-    title = f"{base[:31 - len(str(suffix)) - 1]} {suffix}"
+    title = f"{base[:31 - len(suffix) - 1]} {suffix}"
     n = 2
     while title.lower() in used:
         tag = f"{suffix}-{n}"
@@ -268,8 +267,9 @@ def build_onboarding(training_path, credentials_path, output_path):
         groups.setdefault(p[0], []).append(p)
     sheets = 0
     for trainer, members in groups.items():
+        total = -(-len(members) // GROUP_SIZE)
         for i in range(0, len(members), GROUP_SIZE):
-            suffix = FIRST_SUFFIX + SUFFIX_STEP * (i // GROUP_SIZE)
+            suffix = f"{i // GROUP_SIZE + 1} of {total}"
             ws = wb.create_sheet(_sheet_title(trainer, suffix, used))
             rows = [[None, last, first, None, email, None, cim, None]
                     for _, cim, first, last, email in members[i:i + GROUP_SIZE]]
@@ -296,3 +296,27 @@ def build_onboarding(training_path, credentials_path, output_path):
     if notes:
         summary += " Check: " + "; ".join(notes) + "."
     return summary
+
+
+def classes_zip(output_path):
+    """Every class sheet of a generated Onboarding file (all sheets except
+    Master) as "<sheet name>.csv" in one ZIP, read back from the file itself
+    so the CSVs always match what the admin inspected. UTF-8, no BOM."""
+    import csv
+    import io
+    import zipfile
+
+    wb = openpyxl.load_workbook(output_path, read_only=True)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for ws in wb.worksheets:
+            if ws.title == "Master":
+                continue
+            text = io.StringIO()
+            writer = csv.writer(text, lineterminator="\r\n")
+            for row in ws.iter_rows(values_only=True):
+                if any(v not in (None, "") for v in row):
+                    writer.writerow(["" if v is None else _clean(v) for v in row])
+            zf.writestr(f"{ws.title}.csv", text.getvalue())
+    wb.close()
+    return buf.getvalue()

@@ -9,6 +9,7 @@ Every run is kept in its own folder under data/automations/maestro/<run id>/
 with the two inputs and the output. The rosters hold
 personal data, so the pages are admin-only and each run can be deleted.
 """
+import io
 import json
 import os
 import re
@@ -163,6 +164,13 @@ def maestro_run():
 @admin_required
 def maestro_download(run_id, kind):
     run = _load_run(run_id)
+    if kind == "classes":
+        if not run.get("output"):
+            abort(404)
+        data = maestro.classes_zip(os.path.join(_run_dir(run_id), run["output"]))
+        zip_name = os.path.splitext(run["output"])[0] + "_classes.zip"
+        return send_file(io.BytesIO(data), mimetype="application/zip",
+                         as_attachment=True, download_name=zip_name)
     if kind == "output":
         name = run.get("output")
         download_name = name
