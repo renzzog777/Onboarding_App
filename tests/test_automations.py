@@ -38,12 +38,11 @@ def test_pages_need_admin(client):
         assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
 
 
-def test_home_tile_not_top_menu(admin):
-    page = admin.get("/").data.decode()
-    assert 'class="home-tile" href="/automations/"' in page
-    assert '<a href="/automations/" class=' not in page  # no top-bar link
-    assert "/automations/" not in admin.get("/tests").data.decode()
-    assert b"Maestro" in admin.get("/automations/").data
+def test_automations_live_in_it_workspace(admin):
+    home = admin.get("/").data.decode()
+    assert 'href="/automations/"' not in home.split("</header>")[1]  # not a home tile
+    it = admin.get("/it").data.decode()
+    assert 'class="home-tile" href="/automations/"' in it
 
 
 TRAINING = [

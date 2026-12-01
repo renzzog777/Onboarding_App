@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}IT Workspace{% endblock %}
+{% block content %}
+<h1 class="home-title">IT Workspace</h1>
+<p class="muted workspace-intro">Tools for the IT department.</p>
+
+<div class="home-menu">
+    <a class="home-tile" href="{{ url_for('history') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="24" cy="24" r="17" stroke="currentColor" stroke-width="2"/>
+            <path d="M24 14v10l7 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="home-tile-label">History</span>
+        <span class="home-tile-desc">Past onboarding test sessions, PDF reports and recordings</span>
+    </a>
+
+    <a class="home-tile" href="{{ url_for('admin_resources') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 6h17l9 9v27H12V6Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M29 6v9h9M25 23v12M19 29h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="home-tile-label">Manage Tutorials</span>
+        <span class="home-tile-desc">Upload and update the guides the chat bot answers from</span>
+    </a>
+
+    <a class="home-tile" href="{{ url_for('automations.index') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="5" y="9" width="14" height="12" rx="2" stroke="currentColor" stroke-width="2"/>
+            <rect x="5" y="27" width="14" height="12" rx="2" stroke="currentColor" stroke-width="2"/>
+            <rect x="29" y="16" width="14" height="16" rx="2" stroke="currentColor" stroke-width="2"/>
+            <path d="M19 15h4a2 2 0 0 1 2 2v14a2 2 0 0 0 2 2M19 33h4M25 24h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="home-tile-label">Automations</span>
+        <span class="home-tile-desc">Maestro: build the Onboarding file and class CSVs from the rosters</span>
+    </a>
+</div>
+{% endblock %}

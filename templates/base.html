@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Onboarding Tests{% endblock %} - IT Onboarding Tools</title>
+    <title>{% block title %}Home{% endblock %} - SDS IT Tools</title>
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="48x48">
     <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
@@ -13,32 +13,35 @@
 </head>
 <body>
     <header class="topbar">
-        <a class="brand" href="{{ url_for('index') }}">IT Onboarding Tools</a>
+        <a class="brand" href="{{ url_for('index') }}">SDS IT Tools</a>
         <nav>
             <a href="{{ url_for('index') }}">Home</a>
             <a href="{{ url_for('tests_start') }}">Onboarding Tests</a>
             <a href="{{ url_for('tutorials') }}">Tutorials and Chat Bot</a>
             <span class="nav-divider" aria-hidden="true"></span>
-            {% set on_admin_page = request.path.startswith('/admin') or request.path.startswith('/history') %}
+            {% set on_admin_page = request.path.startswith(('/it', '/admin', '/history', '/automations')) %}
             {% if session.get('is_admin') %}
                 <details class="nav-menu">
-                    <summary class="{{ 'active' if on_admin_page }}">Admin</summary>
+                    <summary class="{{ 'active' if on_admin_page }}">IT Workspace</summary>
                     <div class="nav-menu-panel">
+                        <a href="{{ url_for('it_workspace') }}">IT Workspace home</a>
+                        <hr>
                         <a href="{{ url_for('history') }}">History</a>
                         <a href="{{ url_for('admin_resources') }}">Manage Tutorials</a>
+                        <a href="{{ url_for('automations.index') }}">Automations</a>
                         <hr>
                         <a href="{{ url_for('admin_logout') }}">Log Out</a>
                     </div>
                 </details>
             {% else %}
-                <a href="{{ url_for('admin_login') }}" class="{{ 'active' if on_admin_page }}">Admin</a>
+                <a href="{{ url_for('it_workspace') }}" class="{{ 'active' if on_admin_page }}">IT Workspace</a>
             {% endif %}
         </nav>
     </header>
     <main class="container">
         {% block content %}{% endblock %}
     </main>
-    <footer class="footer">macOS onboarding tests &middot; mouse, keyboard, headset, webcam, network</footer>
+    <footer class="footer">SDS IT Tools</footer>
     <script src="{{ url_for('static', filename='js/common.js') }}"></script>
 </body>
 </html>

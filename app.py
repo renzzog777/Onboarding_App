@@ -56,7 +56,8 @@ ALLOWED_EXTENSIONS = {
     "pdf": {"pdf"},
 }
 
-# The admin password gates the tutorial upload/delete pages. Set it via the
+# The admin password gates the IT Workspace (History, Manage Tutorials,
+# Automations). Set it via the
 # ADMIN_PASSWORD environment variable in production (see deploy/README.md
 # and deploy/peripheral-test.service) - the fallback below is only for
 # local development and prints a warning so it's never mistaken for secure.
@@ -426,10 +427,21 @@ def admin_login():
         password = request.form.get("password", "")
         if password == ADMIN_PASSWORD:
             session["is_admin"] = True
-            next_url = request.values.get("next") or url_for("admin_resources")
+            next_url = request.values.get("next") or ""
+            # Only same-site paths, so the login can't bounce people elsewhere.
+            if not next_url.startswith("/") or next_url.startswith("//") or "\\" in next_url:
+                next_url = url_for("it_workspace")
             return redirect(next_url)
         error = "Incorrect password."
     return render_template("admin_login.html", error=error)
+
+
+@app.route("/it")
+@admin_required
+def it_workspace():
+    """IT department workspace: History, Manage Tutorials, Automations.
+    Same password and session as the former Admin pages."""
+    return render_template("it_workspace.html")
 
 
 @app.route("/admin/logout")

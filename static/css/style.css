@@ -887,3 +887,5 @@ textarea.markdown-editor {
 .breadcrumb { font-size: 0.875rem; color: var(--muted); margin-bottom: var(--space-3); }
 .breadcrumb a { text-decoration: none; }
 .maestro-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.workspace-switch { text-align: center; margin: var(--space-8) auto 0; font-size: 0.9375rem; }
+.workspace-intro { text-align: center; margin: calc(-1 * var(--space-5)) auto var(--space-6); }

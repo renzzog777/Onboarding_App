@@ -452,7 +452,7 @@ def generate(
     story.append(Spacer(1, 24))
     story.append(
         Paragraph(
-            "Generated automatically by IT Onboarding Tools.",
+            "Generated automatically by SDS IT Tools.",
             styles["Normal"],
         )
     )

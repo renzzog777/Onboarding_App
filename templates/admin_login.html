@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Admin Login{% endblock %}
+{% block title %}IT Workspace Login{% endblock %}
 {% block content %}
 <div class="card">
-    <h1>Admin login</h1>
-    <p class="muted">Enter the admin password to manage tutorial uploads.</p>
+    <h1>IT Workspace</h1>
+    <p class="muted">For the IT department. Enter the IT password to open History, Manage Tutorials and Automations.</p>
     <form method="POST">
         {% if request.args.get('next') %}
         <input type="hidden" name="next" value="{{ request.args.get('next') }}">
