@@ -58,7 +58,7 @@ ALLOWED_EXTENSIONS = {
     "pdf": {"pdf"},
 }
 
-# The admin password gates the IT Workspace (History, Manage Advisors Knowledge,
+# The admin password gates the IT Workspace (Peripherals Tests Results, Manage Advisors Knowledge,
 # Automations). Set it via the
 # ADMIN_PASSWORD environment variable in production (see deploy/README.md
 # and deploy/peripheral-test.service) - the fallback below is only for
@@ -443,7 +443,7 @@ def admin_login():
 @app.route("/it")
 @admin_required
 def it_workspace():
-    """IT department workspace: IT Chat Bot, Manage IT Knowledge, History,
+    """IT department workspace: IT Chat Bot, Manage IT Knowledge, Peripherals Tests Results,
     Manage Advisors Knowledge, Automations.
     Same password and session as the former Admin pages."""
     return render_template("it_workspace.html")
