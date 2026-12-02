@@ -50,5 +50,13 @@
         <span class="home-tile-label">Automations</span>
         <span class="home-tile-desc">Maestro: build the Onboarding file and class CSVs from the rosters</span>
     </a>
+    <a class="home-tile" href="{{ url_for('ping_monitor.index') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="5" y="8" width="38" height="28" rx="3" stroke="currentColor" stroke-width="2"/>
+            <path d="M10 24h7l3-8 5 14 3-6h10M18 42h12M24 36v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="home-tile-label">Ping Monitor</span>
+        <span class="home-tile-desc">Live network status, outages, latency charts and CSV exports</span>
+    </a>
 </div>
 {% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Ping Monitor{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Ping Monitor</p>
+<iframe class="ping-frame" id="ping-frame" src="{{ url_for('ping_monitor.view') }}"
+        title="Ping Monitor dashboard"></iframe>
+<script>
+// Same-origin frame: grow it to the dashboard's height so the page scrolls as one.
+(function () {
+    const frame = document.getElementById("ping-frame");
+    function fit() {
+        try {
+            const doc = frame.contentDocument;
+            if (doc && doc.documentElement) frame.style.height = doc.documentElement.scrollHeight + "px";
+        } catch (e) { /* not loaded yet */ }
+    }
+    frame.addEventListener("load", function () {
+        fit();
+        try { new ResizeObserver(fit).observe(frame.contentDocument.documentElement); } catch (e) {}
+    });
+})();
+</script>
+{% endblock %}

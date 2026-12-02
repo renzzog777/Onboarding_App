@@ -891,3 +891,15 @@ textarea.markdown-editor {
 .workspace-intro { text-align: center; margin: calc(-1 * var(--space-5)) auto var(--space-6); }
 .it-doc-list { margin: 0; padding-left: 1.2em; }
 .it-doc-list li { margin: var(--space-1) 0; }
+
+/* ---------- Ping Monitor (embedded dashboard) ---------- */
+.container.container-wide { max-width: 90rem; }
+.ping-frame {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 12rem);
+    min-height: 30rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+}

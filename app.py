@@ -38,6 +38,7 @@ from werkzeug.utils import secure_filename
 import automations
 import chatbot
 import it_knowledge
+import ping_monitor
 import database as db
 import network_lookup
 import pdf_report
@@ -105,6 +106,7 @@ os.makedirs(THUMBNAIL_DIR, exist_ok=True)
 app.register_blueprint(chatbot.bp)
 app.register_blueprint(automations.bp)
 app.register_blueprint(it_knowledge.bp)
+app.register_blueprint(ping_monitor.bp)
 
 TEST_ORDER = db.TEST_ORDER  # ["mouse", "keyboard", "headset", "webcam", "network"]
 
