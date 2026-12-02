@@ -1,4 +1,4 @@
-"""Mac Apps: a hand-kept catalog of the apps managed in Jamf, their
+"""Apps Version Control: a hand-kept catalog of the apps managed in Jamf, their
 versions (Testing -> Approved -> Deployed, On hold, Retired) and a log
 of every change."""
 import pytest
@@ -55,7 +55,7 @@ def test_needs_the_it_login(url):
 
 def test_tile_menu_and_empty_page(it):
     ws = it.get("/it").data.decode()
-    assert 'class="home-tile" href="/it/apps"' in ws and '<a href="/it/apps">Mac Apps</a>' in ws
+    assert 'class="home-tile" href="/it/apps"' in ws and '<a href="/it/apps">Apps Version Control</a>' in ws
     page = it.get("/it/apps").data.decode()
     assert "No apps yet" in page and "<details class=\"card add-card\" open" in page
 

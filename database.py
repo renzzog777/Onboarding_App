@@ -74,7 +74,7 @@ def init_db():
         )
         """
     )
-    # Mac Apps (IT Workspace): apps managed in Jamf, entered by hand, with
+    # Apps Version Control (IT Workspace): apps managed in Jamf, entered by hand, with
     # their versions and a log of every change. The log keeps the app's
     # name so entries survive the app being deleted.
     conn.executescript(
@@ -122,7 +122,7 @@ def init_db():
             conn.execute(f"ALTER TABLE resources ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError:
             pass
-    # Mac Apps: when a deployed version stopped being in use (Update history).
+    # Apps Version Control: when a deployed version stopped being in use (Update history).
     try:
         conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:

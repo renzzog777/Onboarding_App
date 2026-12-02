@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "mac_apps/_macros.html" import pill, app_fields %}
-{% block title %}{{ app.name }} - Mac Apps{% endblock %}
+{% block title %}{{ app.name }} - Apps Version Control{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Mac Apps</a> / {{ app.name }}</p>
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / {{ app.name }}</p>
 {% set deployed = versions|selectattr('status', 'equalto', 'Deployed')|first %}
 <h1>{{ app.name }}</h1>
 <p class="muted">

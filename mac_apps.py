@@ -1,6 +1,6 @@
 """
 mac_apps.py
-IT Workspace: Mac Apps, the catalog of apps the IT department manages in
+IT Workspace: Apps Version Control, the catalog of apps the IT department manages in
 Jamf and the versions of each one. Everything is entered by hand (there is
 no Jamf API connection).
 
@@ -380,7 +380,7 @@ def export_catalog():
              r["pending"]["version"] if r["pending"] else "",
              r["pending"]["status"] if r["pending"] else "",
              r["app"]["notes"]] for r in catalog()]
-    return _csv(f"mac_apps_{_today()}.csv",
+    return _csv(f"apps_version_control_{_today()}.csv",
                 ["App", "Vendor", "Category", "Bundle ID", "Deployment", "Deployed version", "Deployed on",
                  "Next version", "Next version status", "Notes"], rows)
 
@@ -395,7 +395,7 @@ def export_versions():
     # by app, newest version first (two stable sorts)
     rows = sorted(rows, key=lambda r: version_key(r[1]), reverse=True)
     rows = sorted(rows, key=lambda r: r[0].lower())
-    return _csv(f"mac_app_versions_{_today()}.csv",
+    return _csv(f"apps_version_control_versions_{_today()}.csv",
                 ["App", "Version", "Status", "Release date", "Deployed on", "Replaced on", "Notes",
                  "Last change (UTC)"],
                 [list(r) for r in rows])
@@ -405,4 +405,4 @@ def export_versions():
 def export_log():
     with db.get_conn() as conn:
         rows = conn.execute("SELECT ts, app_name, message FROM mac_app_log ORDER BY ts DESC, id DESC").fetchall()
-    return _csv(f"mac_apps_log_{_today()}.csv", ["Time (UTC)", "App", "Change"], [list(r) for r in rows])
+    return _csv(f"apps_version_control_log_{_today()}.csv", ["Time (UTC)", "App", "Change"], [list(r) for r in rows])
