@@ -1,4 +1,4 @@
-"""IT Chat Bot + Manage IT Knowledge: PDF/MD uploads, PDF -> Markdown,
+"""IT Assistant + Manage IT Knowledge: PDF/MD uploads, PDF -> Markdown,
 a knowledge base fully separate from the advisors' Tutorials assistant,
 and everything behind the IT Workspace login. Embeddings are the
 bag-of-words fake and the chat model is faked: no Ollama needed."""

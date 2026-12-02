@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}IT Chat Bot{% endblock %}
+{% block title %}IT Assistant{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / IT Chat Bot</p>
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / IT Assistant</p>
 <div class="card assistant" id="assistant">
-    <h1>IT Chat Bot</h1>
+    <h1>IT Assistant</h1>
     <p class="muted">Ask how to solve an issue. Answers come only from the <a href="{{ url_for('it_knowledge.manage') }}">IT knowledge base documents</a>, with links to the document and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
     {% if not assistant_enabled %}
         <p class="muted">The chat model is not configured on this server.</p>

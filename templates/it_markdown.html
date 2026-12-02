@@ -4,7 +4,7 @@
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('it_knowledge.manage') }}">Manage IT Knowledge</a> / Markdown</p>
 <div class="card">
     <h1>{{ doc['title'] }}</h1>
-    <p class="muted">This is the text the IT chat bot reads for this document{% if doc['file_type'] == 'pdf' %}, converted from
+    <p class="muted">This is the text the IT Assistant reads for this document{% if doc['file_type'] == 'pdf' %}, converted from
         <a href="{{ url_for('it_knowledge.download', doc_id=doc['id']) }}">the PDF</a>{% else %}, from
         <a href="{{ url_for('it_knowledge.download', doc_id=doc['id']) }}">the uploaded Markdown file</a>{% endif %}.
         Fix anything that is wrong (a broken command, a step in the wrong place) and save: the document is re-indexed with your version.</p>
@@ -42,7 +42,7 @@
 {% if chunks %}
 <div class="card">
     <h2>Indexed chunks ({{ chunks|length }})</h2>
-    <p class="muted hint">How the document is split for the chat bot's search. Each answer cites &ldquo;document &rarr; section&rdquo;.</p>
+    <p class="muted hint">How the document is split for the IT Assistant's search. Each answer cites &ldquo;document &rarr; section&rdquo;.</p>
     {% for c in chunks %}
         <details class="chunk-preview">
             <summary>#{{ c['ord'] + 1 }} &middot; {{ c['section'] }} <span class="muted">({{ c['words'] }} words)</span></summary>

@@ -1,6 +1,6 @@
 """
 it_knowledge.py
-IT Workspace: the IT department's chat bot and its own knowledge base.
+IT Workspace: the IT Assistant (the IT department's chat bot) and its own knowledge base.
 
   /it/chat                   ask questions (answers only from IT documents)
   /it/knowledge              upload PDF or Markdown files, status, delete

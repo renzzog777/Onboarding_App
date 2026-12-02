@@ -443,7 +443,7 @@ def admin_login():
 @app.route("/it")
 @admin_required
 def it_workspace():
-    """IT department workspace: IT Chat Bot, Manage IT Knowledge, Peripherals Tests Results,
+    """IT department workspace: IT Assistant, Manage IT Knowledge, Peripherals Tests Results,
     Manage Advisors Knowledge, Automations.
     Same password and session as the former Admin pages."""
     return render_template("it_workspace.html")

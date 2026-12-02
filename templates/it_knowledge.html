@@ -2,7 +2,7 @@
 {% block title %}Manage IT Knowledge{% endblock %}
 {% macro kb_pill(k) -%}
     {%- if not k -%}
-        <span class="status-pill kb-none" title="Not in the IT chat bot's knowledge base yet">Not indexed</span>
+        <span class="status-pill kb-none" title="Not in the IT Assistant's knowledge base yet">Not indexed</span>
     {%- elif k['status'] == 'indexed' -%}
         <span class="status-pill PASS" title="{{ k['chunks'] }} chunks">Indexed</span>
     {%- elif k['status'] == 'needs_ocr' -%}
@@ -19,7 +19,7 @@
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Manage IT Knowledge</p>
 <div class="card">
     <h1>Manage IT knowledge</h1>
-    <p class="muted">Documents the <a href="{{ url_for('it_knowledge.chat') }}">IT Chat Bot</a> answers from: known issues and their solutions. They are only visible in the IT Workspace, never to advisors, and separate from the Tutorials guides.</p>
+    <p class="muted">Documents the <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> answers from: known issues and their solutions. They are only visible in the IT Workspace, never to advisors, and separate from the advisors' Chat Bot guides.</p>
 
     <form method="POST" action="{{ url_for('it_knowledge.upload') }}" enctype="multipart/form-data">
         <label for="file">PDF or Markdown files</label>
@@ -30,7 +30,7 @@
         <input type="text" id="title" name="title" placeholder="Leave blank to use the file name">
 
         {% if error %}<p class="error">{{ error }}</p>{% endif %}
-        {% if uploaded %}<p class="upload-ok">Uploaded {{ uploaded }} document{{ '' if uploaded == 1 else 's' }}. The chat bot can use {{ 'it' if uploaded == 1 else 'them' }} once {{ 'it shows' if uploaded == 1 else 'they show' }} Indexed below.</p>{% endif %}
+        {% if uploaded %}<p class="upload-ok">Uploaded {{ uploaded }} document{{ '' if uploaded == 1 else 's' }}. The IT Assistant can use {{ 'it' if uploaded == 1 else 'them' }} once {{ 'it shows' if uploaded == 1 else 'they show' }} Indexed below.</p>{% endif %}
         {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 
         <button type="submit">Upload</button>
@@ -39,11 +39,11 @@
 
 <div class="card">
     <h2>Documents</h2>
-    <p class="muted hint">Each document is converted to Markdown (PDFs) and indexed in the background, usually within a minute. Use Markdown to check or correct the text the chat bot reads.</p>
+    <p class="muted hint">Each document is converted to Markdown (PDFs) and indexed in the background, usually within a minute. Use Markdown to check or correct the text the IT Assistant reads.</p>
     <div class="table-scroll">
     <table class="history-table">
         <thead>
-            <tr><th>Title</th><th>Type</th><th>Uploaded</th><th>Chat bot</th><th></th></tr>
+            <tr><th>Title</th><th>Type</th><th>Uploaded</th><th>IT Assistant</th><th></th></tr>
         </thead>
         <tbody>
         {% for d in docs %}
@@ -53,7 +53,7 @@
                 <td><span class="muted">{{ 'PDF' if d['file_type'] == 'pdf' else 'Markdown' }}</span></td>
                 <td>{{ d['uploaded_at'][:16].replace('T', ' ') }}</td>
                 <td class="kb-cell" data-resource="{{ d['id'] }}">
-                    {{ kb_pill(k) }}{% if k and k['md_edited'] %} <span class="muted hint" title="The chat bot uses Markdown edited by IT">edited</span>{% endif %}
+                    {{ kb_pill(k) }}{% if k and k['md_edited'] %} <span class="muted hint" title="The IT Assistant uses Markdown edited by IT">edited</span>{% endif %}
                 </td>
                 <td class="row-actions">
                     <a href="{{ url_for('it_knowledge.download', doc_id=d['id']) }}">Download</a>
@@ -65,7 +65,7 @@
                     </form>
                     {% endif %}
                     &middot;
-                    <form method="POST" action="{{ url_for('it_knowledge.delete', doc_id=d['id']) }}" class="inline-form" onsubmit="return confirm('Delete this document? Its file, Markdown and chat bot index are removed.');">
+                    <form method="POST" action="{{ url_for('it_knowledge.delete', doc_id=d['id']) }}" class="inline-form" onsubmit="return confirm('Delete this document? Its file, Markdown and IT Assistant index are removed.');">
                         <button type="submit" class="secondary small-btn">Delete</button>
                     </form>
                 </td>
