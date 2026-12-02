@@ -7,6 +7,7 @@ no Jamf API connection).
   /it/apps                 catalog: search, add an app, CSV export
   /it/apps/<id>            one app: details, versions, activity log
   /it/apps/log             activity log of all apps
+  /it/apps/import          Excel import: upload, preview, confirm (mac_apps_import.py)
 
 Version statuses: Testing -> Approved -> Deployed, plus On hold and
 Retired. An app has at most one Deployed version: deploying a new one
@@ -16,13 +17,19 @@ change is written to the activity log.
 """
 import csv
 import io
+import json
+import os
 import re
+import time
+import uuid
 from datetime import date
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
 import database as db
+import mac_apps_import
 from auth import admin_required
+from automations.workbook import ALLOWED_EXTENSIONS as WORKBOOK_EXTENSIONS, WorkbookError
 
 STATUSES = ["Testing", "Approved", "Deployed", "On hold", "Retired"]
 IN_PROGRESS = ("Testing", "Approved", "On hold")
@@ -406,3 +413,80 @@ def export_log():
     with db.get_conn() as conn:
         rows = conn.execute("SELECT ts, app_name, message FROM mac_app_log ORDER BY ts DESC, id DESC").fetchall()
     return _csv(f"apps_version_control_log_{_today()}.csv", ["Time (UTC)", "App", "Change"], [list(r) for r in rows])
+
+
+# -------------------------------------------------------------- Excel import
+# Upload -> preview (nothing saved) -> confirm. The parsed rows wait in a
+# small JSON file between the two steps; the uploaded file itself is not kept.
+
+IMPORT_DIR = os.path.join(os.path.dirname(db.DB_PATH), "apps_import")
+TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _import_cleanup():
+    os.makedirs(IMPORT_DIR, exist_ok=True)
+    cutoff = time.time() - 86400
+    for f in os.listdir(IMPORT_DIR):
+        p = os.path.join(IMPORT_DIR, f)
+        if os.path.getmtime(p) < cutoff:
+            os.remove(p)
+
+
+@bp.get("/import")
+def import_page(error=None, status=200):
+    return render_template("mac_apps/import.html", error=error,
+                           headers=mac_apps_import.TEMPLATE_HEADERS, deployments=DEPLOYMENTS,
+                           statuses=STATUSES), status
+
+
+@bp.get("/import/template.xlsx")
+def import_template():
+    _import_cleanup()
+    path = os.path.join(IMPORT_DIR, f"template-{uuid.uuid4().hex}.xlsx")
+    mac_apps_import.template_workbook(path)
+    with open(path, "rb") as f:
+        data = f.read()
+    os.remove(path)
+    return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="apps_version_control_template.xlsx"'})
+
+
+@bp.post("/import")
+def import_preview():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return import_page(error="Choose an Excel or CSV file.", status=400)
+    ext = os.path.splitext(f.filename)[1].lower().lstrip(".")
+    if ext not in WORKBOOK_EXTENSIONS:
+        return import_page(error="Only Excel (.xlsx, .xlsm, .xls) or CSV files can be imported.", status=400)
+    _import_cleanup()
+    token = uuid.uuid4().hex
+    upload = os.path.join(IMPORT_DIR, f"{token}.{ext}")
+    f.save(upload)
+    try:
+        parsed = mac_apps_import.read_file(upload)
+    except (WorkbookError, mac_apps_import.ImportError_) as e:
+        return import_page(error=str(e), status=400)
+    finally:
+        os.remove(upload)
+    if not parsed["rows"]:
+        return import_page(error="The sheet has an app-name column but no apps under it.", status=400)
+    with open(os.path.join(IMPORT_DIR, f"{token}.json"), "w") as out:
+        json.dump({"source": f.filename, **parsed}, out)
+    steps, counts = mac_apps_import.plan(parsed["rows"])
+    return render_template("mac_apps/import_preview.html", token=token, source=f.filename, parsed=parsed,
+                           steps=steps, counts=counts)
+
+
+@bp.post("/import/<token>")
+def import_apply(token):
+    path = os.path.join(IMPORT_DIR, f"{token}.json")
+    if not TOKEN_RE.match(token) or not os.path.exists(path):
+        return import_page(error="That preview has expired. Upload the file again.", status=400)
+    with open(path) as f:
+        pending = json.load(f)
+    counts = mac_apps_import.apply(pending["rows"], pending["source"])
+    os.remove(path)
+    flash(f"Imported {pending['source']}: {counts['new']} new app{'s' * (counts['new'] != 1)}, "
+          f"{counts['update']} updated, {counts['versions']} version{'s' * (counts['versions'] != 1)} added.")
+    return redirect(url_for(".index"))

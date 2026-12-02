@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Import from Excel - Apps Version Control{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / Import from Excel</p>
+<div class="card">
+    <h1>Import from Excel</h1>
+    <p class="muted">Add many apps at once from a spreadsheet. You see a preview first; nothing is saved until you confirm.</p>
+
+    <form method="POST" action="{{ url_for('mac_apps.import_preview') }}" enctype="multipart/form-data">
+        <label for="file">Excel or CSV file</label>
+        <input type="file" id="file" name="file" accept=".xlsx,.xlsm,.xls,.csv" required>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <button type="submit">Preview import</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>How the file should look</h2>
+    <p>One app per row, with a header row. Only the <b>App name</b> column is required; the others are optional and can be in any order. <a href="{{ url_for('mac_apps.import_template') }}">Download the template</a> (with drop-down lists).</p>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+        <tbody><tr><td>Microsoft Teams</td><td>Microsoft</td><td>com.microsoft.teams2</td><td>Communication</td><td>Jamf App Installers</td><td>24295.605</td><td>Deployed</td><td>2026-11-03</td><td></td><td></td></tr></tbody>
+    </table>
+    </div>
+    <ul class="import-rules">
+        <li>Common other header names work too: <i>Application</i>, <i>Publisher</i>, <i>Current version</i>, <i>Comments</i>…</li>
+        <li><b>Deployment</b>: {{ deployments|join(', ') }}. Close spellings are recognized (“VPP”, “Installers”, “Self-Service”).</li>
+        <li><b>Status</b>: {{ statuses|join(', ') }}. If empty, the version is imported as Deployed.</li>
+        <li><b>Several rows for the same app</b> (one per version) build its version history: the deployed versions are applied oldest first, so the Update history fills in.</li>
+        <li>Apps that already exist (same name) are <b>updated</b>: filled cells replace vendor, bundle ID, category and deployment; notes are only added if the app has none. <b>Empty cells never erase anything</b>, and versions already listed are left as they are.</li>
+        <li>Dates as Excel dates or like 2026-12-31. Type versions as text in Excel, otherwise 24.10 becomes 24.1 (the template does this for you).</li>
+    </ul>
+</div>
+{% endblock %}

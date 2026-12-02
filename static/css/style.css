@@ -961,3 +961,9 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .mac-log li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
 .mac-log li:last-child { border-bottom: 0; }
 .update-history tr.current td { background: color-mix(in srgb, var(--pass) 8%, transparent); }
+.import-rules { padding-left: 1.2rem; color: var(--muted); }
+.import-rules li { margin: var(--space-2) 0; }
+.import-rules b { color: var(--text); }
+.import-warn { color: var(--warn); font-size: 0.875rem; margin-top: var(--space-1); }
+.import-confirm { display: flex; gap: var(--space-3); align-items: center; margin-bottom: var(--space-5); }
+.import-confirm button, .import-confirm .btn { margin-top: 0; }

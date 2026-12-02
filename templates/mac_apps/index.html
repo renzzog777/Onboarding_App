@@ -39,7 +39,8 @@
     <div class="card-title-row">
         <h2>Catalog</h2>
         <div class="row-actions">
-            <a href="{{ url_for('mac_apps.log') }}">Activity log</a>
+            <a href="{{ url_for('mac_apps.import_page') }}">Import from Excel</a>
+            &middot; <a href="{{ url_for('mac_apps.log') }}">Activity log</a>
             &middot; Export CSV:
             <a href="{{ url_for('mac_apps.export_catalog') }}">catalog</a>,
             <a href="{{ url_for('mac_apps.export_versions') }}">all versions</a>
@@ -75,7 +76,7 @@
                 <td><span class="muted">{{ a.updated_at[:10] }}</span></td>
             </tr>
         {% else %}
-            <tr><td colspan="6" class="muted">No apps yet. Add the first one above.</td></tr>
+            <tr><td colspan="6" class="muted">No apps yet. Add the first one above, or <a href="{{ url_for('mac_apps.import_page') }}">import a spreadsheet</a>.</td></tr>
         {% endfor %}
         </tbody>
     </table>
