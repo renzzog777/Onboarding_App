@@ -6,19 +6,29 @@
 <iframe class="ping-frame" id="ping-frame" src="{{ url_for('ping_monitor.view') }}"
         title="Ping Monitor dashboard"></iframe>
 <script>
-// Same-origin frame: grow it to the dashboard's height so the page scrolls as one.
+// Same-origin frame: keep it as tall as the dashboard, so the whole page
+// scrolls as one. The dashboard fills in its tables and charts after it
+// loads, so its height is re-measured whenever it changes (observer created
+// inside the frame, where the browser reliably reports changes) and once a
+// second as a fallback.
 (function () {
     const frame = document.getElementById("ping-frame");
     function fit() {
-        try {
-            const doc = frame.contentDocument;
-            if (doc && doc.documentElement) frame.style.height = doc.documentElement.scrollHeight + "px";
-        } catch (e) { /* not loaded yet */ }
+        let doc;
+        try { doc = frame.contentDocument; } catch (e) { return; }
+        if (!doc || !doc.body) return;
+        const h = Math.ceil(Math.max(doc.documentElement.getBoundingClientRect().height,
+                                     doc.body.getBoundingClientRect().height));
+        if (h > 0 && Math.abs(frame.offsetHeight - h) > 2) frame.style.height = h + "px";
     }
     frame.addEventListener("load", function () {
         fit();
-        try { new ResizeObserver(fit).observe(frame.contentDocument.documentElement); } catch (e) {}
+        try {
+            const win = frame.contentWindow;
+            new win.ResizeObserver(fit).observe(frame.contentDocument.body);
+        } catch (e) {}
     });
+    setInterval(fit, 1000);
 })();
 </script>
 {% endblock %}

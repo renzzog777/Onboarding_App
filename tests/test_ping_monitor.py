@@ -81,8 +81,9 @@ def test_needs_the_it_login(url, fake_ping):
 def test_page_tile_and_menu(it, fake_ping):
     page = it.get("/it/ping").data.decode()
     assert '<iframe class="ping-frame"' in page and 'src="/it/ping/view/"' in page
-    assert 'class="container container-wide"' in page
+    assert 'class="container container-wide"' in page and "new win.ResizeObserver" in page
     ws = it.get("/it").data.decode()
+    assert 'class="home-menu workspace-grid"' in ws and ws.count('class="home-tile"') == 6
     assert 'class="home-tile" href="/it/ping"' in ws and '<a href="/it/ping">Ping Monitor</a>' in ws
 
 
