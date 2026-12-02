@@ -74,6 +74,45 @@ def init_db():
         )
         """
     )
+    # Mac Apps (IT Workspace): apps managed in Jamf, entered by hand, with
+    # their versions and a log of every change. The log keeps the app's
+    # name so entries survive the app being deleted.
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS mac_apps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            bundle_id TEXT NOT NULL DEFAULT '',
+            vendor TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT '',
+            deployment TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_mac_apps_name ON mac_apps (name COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS mac_app_versions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_id INTEGER NOT NULL REFERENCES mac_apps (id) ON DELETE CASCADE,
+            version TEXT NOT NULL,
+            status TEXT NOT NULL,
+            release_date TEXT NOT NULL DEFAULT '',
+            deployed_date TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_mac_app_versions ON mac_app_versions (app_id, version COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS mac_app_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_id INTEGER REFERENCES mac_apps (id) ON DELETE SET NULL,
+            app_name TEXT NOT NULL,
+            ts TEXT NOT NULL,
+            message TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_mac_app_log_app ON mac_app_log (app_id, ts);
+        """
+    )
     # Lightweight migration for databases created before the thumbnail
     # column existed - CREATE TABLE IF NOT EXISTS above won't add it to an
     # already-existing table, so add it here and ignore the error if it's

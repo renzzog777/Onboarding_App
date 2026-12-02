@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "mac_apps/_macros.html" import pill, app_fields %}
+{% block title %}{{ app.name }} - Mac Apps{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Mac Apps</a> / {{ app.name }}</p>
+{% set deployed = versions|selectattr('status', 'equalto', 'Deployed')|first %}
+<h1>{{ app.name }}</h1>
+<p class="muted">
+    {{ [app.vendor, app.category, app.deployment]|select|join(' · ') or 'No details yet' }}
+    {% if app.bundle_id %} · <code>{{ app.bundle_id }}</code>{% endif %}
+</p>
+<p>Deployed version: {% if deployed %}<b>{{ deployed.version }}</b>{% if deployed.deployed_date %} <span class="muted">since {{ deployed.deployed_date }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}</p>
+{% if app.notes %}<div class="card mac-notes">{{ app.notes }}</div>{% endif %}
+
+{% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="card">
+    <h2>Versions</h2>
+    <details class="add-card" {{ 'open' if open_form == 'version' or not versions }}>
+        <summary><b>Add a version</b></summary>
+        <form method="POST" action="{{ url_for('mac_apps.add_version', app_id=app.id) }}">
+            <div class="form-grid">
+                <label>Version <span class="muted">(required)</span>
+                    <input type="text" name="version" required maxlength="100" placeholder="24.10.1" value="{{ request.form.get('version', '') if open_form == 'version' else '' }}">
+                </label>
+                <label>Status
+                    <select name="status">{% for s in statuses %}<option {{ 'selected' if s == 'Testing' }}>{{ s }}</option>{% endfor %}</select>
+                </label>
+                <label>Release date
+                    <input type="date" name="release_date" max="{{ today }}">
+                </label>
+                <label>Deployed on <span class="muted">(today if empty)</span>
+                    <input type="date" name="deployed_date">
+                </label>
+            </div>
+            <label>Notes
+                <textarea name="notes" rows="2" maxlength="2000" placeholder="What changed, test results, Jamf package name...">{{ request.form.get('notes', '') if open_form == 'version' else '' }}</textarea>
+            </label>
+            <p class="muted hint">Marking a version Deployed retires the version deployed before it.</p>
+            <button type="submit">Add version</button>
+        </form>
+    </details>
+
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>Version</th><th>Status</th><th>Released</th><th>Deployed on</th><th>Notes</th><th></th></tr></thead>
+        <tbody>
+        {% for v in versions %}
+            <tr>
+                <td><b>{{ v.version }}</b></td>
+                <td>
+                    <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}" class="inline-form status-form">
+                        {{ pill(v.status) }}
+                        <select name="status" aria-label="Change the status of {{ v.version }}" onchange="this.form.submit()">
+                            {% for s in statuses %}<option {{ 'selected' if s == v.status }}>{{ s }}</option>{% endfor %}
+                        </select>
+                    </form>
+                </td>
+                <td>{{ v.release_date }}</td>
+                <td>{{ v.deployed_date }}</td>
+                <td class="mac-note-cell">{{ v.notes }}</td>
+                <td class="row-actions">
+                    <details class="row-edit">
+                        <summary>Edit</summary>
+                        <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}">
+                            <label>Version <input type="text" name="version" value="{{ v.version }}" required maxlength="100"></label>
+                            <label>Release date <input type="date" name="release_date" value="{{ v.release_date }}"></label>
+                            <label>Deployed on <input type="date" name="deployed_date" value="{{ v.deployed_date }}"></label>
+                            <label>Notes <textarea name="notes" rows="3" maxlength="2000">{{ v.notes }}</textarea></label>
+                            <button type="submit" class="small-btn">Save</button>
+                        </form>
+                    </details>
+                    &middot;
+                    <form method="POST" action="{{ url_for('mac_apps.delete_version', app_id=app.id, version_id=v.id) }}" class="inline-form" onsubmit="return confirm('Delete version {{ v.version }}? The activity log keeps a record of it.');">
+                        <button type="submit" class="secondary small-btn">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6" class="muted">No versions yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<details class="card add-card" {{ 'open' if open_form == 'app' }}>
+    <summary><h2>Edit app details</h2></summary>
+    <form method="POST" action="{{ url_for('mac_apps.edit', app_id=app.id) }}">
+        {{ app_fields(deployments, request.form if open_form == 'app' else dict(app)) }}
+        <button type="submit">Save</button>
+    </form>
+    <form method="POST" action="{{ url_for('mac_apps.delete', app_id=app.id) }}" onsubmit="return confirm('Delete {{ app.name|e }} and all its versions? The activity log keeps a record.');">
+        <button type="submit" class="secondary">Delete app</button>
+    </form>
+</details>
+
+<div class="card">
+    <h2>Activity</h2>
+    <ul class="mac-log">
+    {% for e in log %}
+        <li><span class="muted">{{ e.ts[:16].replace('T', ' ') }} UTC</span> {{ e.message }}</li>
+    {% else %}
+        <li class="muted">Nothing yet.</li>
+    {% endfor %}
+    </ul>
+</div>
+{% endblock %}

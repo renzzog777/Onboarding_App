@@ -58,7 +58,7 @@ def test_page_tile_and_menu(it):
     assert '<iframe class="ping-frame"' in page and 'src="/it/ping/view/"' in page and 'scrolling="no"' in page
     assert 'class="container container-wide"' in page and "new win.ResizeObserver" in page
     ws = it.get("/it").data.decode()
-    assert 'class="home-menu workspace-grid"' in ws and ws.count('class="home-tile"') == 6
+    assert 'class="home-menu workspace-grid"' in ws and ws.count('class="home-tile"') == 7
     assert 'class="home-tile" href="/it/ping"' in ws and '<a href="/it/ping">Ping Monitor</a>' in ws
 
 

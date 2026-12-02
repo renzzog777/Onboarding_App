@@ -1,0 +1,372 @@
+"""
+mac_apps.py
+IT Workspace: Mac Apps, the catalog of apps the IT department manages in
+Jamf and the versions of each one. Everything is entered by hand (there is
+no Jamf API connection).
+
+  /it/apps                 catalog: search, add an app, CSV export
+  /it/apps/<id>            one app: details, versions, activity log
+  /it/apps/log             activity log of all apps
+
+Version statuses: Testing -> Approved -> Deployed, plus On hold and
+Retired. An app has at most one Deployed version: deploying a new one
+retires the previous one. Every change is written to the activity log.
+"""
+import csv
+import io
+import re
+from datetime import date
+
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
+
+import database as db
+from auth import admin_required
+
+STATUSES = ["Testing", "Approved", "Deployed", "On hold", "Retired"]
+IN_PROGRESS = ("Testing", "Approved", "On hold")
+DEPLOYMENTS = [
+    "Jamf policy",
+    "Jamf App Installers",
+    "Self Service",
+    "App Store (VPP)",
+    "Patch Management",
+    "Manual / other",
+]
+APP_FIELDS = ("name", "bundle_id", "vendor", "category", "deployment", "notes")
+VERSION_FIELDS = ("version", "status", "release_date", "deployed_date", "notes")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MAX_TEXT = 2000
+
+bp = Blueprint("mac_apps", __name__, url_prefix="/it/apps")
+
+
+@bp.before_request
+@admin_required
+def require_it_login():
+    return None
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def version_key(version):
+    """Sort versions naturally: 10.2 after 9.10, 1.0.10 after 1.0.9."""
+    parts = re.findall(r"\d+|[A-Za-z]+", version or "")
+    return [(1, int(p), "") if p.isdigit() else (0, 0, p.lower()) for p in parts]
+
+
+def _today():
+    return date.today().isoformat()
+
+
+def _log(conn, app_id, app_name, message):
+    conn.execute(
+        "INSERT INTO mac_app_log (app_id, app_name, ts, message) VALUES (?, ?, ?, ?)",
+        (app_id, app_name, db._now(), message),
+    )
+
+
+def _clean(form, fields):
+    return {f: " ".join(form.get(f, "").split()) if f != "notes" else form.get(f, "").strip()
+            for f in fields}
+
+
+def _app_problem(data, app_id=None):
+    if not data["name"]:
+        return "The app name is required."
+    if any(len(v) > MAX_TEXT for v in data.values()):
+        return "A field is too long."
+    if data["deployment"] and data["deployment"] not in DEPLOYMENTS:
+        return "Choose a deployment method from the list."
+    with db.get_conn() as conn:
+        clash = conn.execute("SELECT id FROM mac_apps WHERE name = ? COLLATE NOCASE AND id IS NOT ?",
+                             (data["name"], app_id)).fetchone()
+    if clash:
+        return f"There is already an app called “{data['name']}”."
+    return None
+
+
+def _version_problem(data, app_id, version_id=None):
+    if not data["version"]:
+        return "The version number is required."
+    if data["status"] not in STATUSES:
+        return "Choose a status from the list."
+    if any(len(v) > MAX_TEXT for v in data.values()):
+        return "A field is too long."
+    for f in ("release_date", "deployed_date"):
+        if data[f] and not DATE_RE.match(data[f]):
+            return "Dates must look like 2026-12-31."
+    with db.get_conn() as conn:
+        clash = conn.execute(
+            "SELECT id FROM mac_app_versions WHERE app_id = ? AND version = ? COLLATE NOCASE AND id IS NOT ?",
+            (app_id, data["version"], version_id)).fetchone()
+    if clash:
+        return f"Version {data['version']} is already listed for this app."
+    return None
+
+
+def _retire_other_deployed(conn, app, keep_version_id):
+    """Only one Deployed version per app: the previous one becomes Retired."""
+    for old in conn.execute(
+            "SELECT id, version FROM mac_app_versions WHERE app_id = ? AND status = 'Deployed' AND id != ?",
+            (app["id"], keep_version_id)).fetchall():
+        conn.execute("UPDATE mac_app_versions SET status = 'Retired', updated_at = ? WHERE id = ?",
+                     (db._now(), old["id"]))
+        _log(conn, app["id"], app["name"], f"Version {old['version']}: Deployed → Retired (replaced)")
+
+
+def _touch(conn, app_id):
+    conn.execute("UPDATE mac_apps SET updated_at = ? WHERE id = ?", (db._now(), app_id))
+
+
+def get_app(app_id):
+    with db.get_conn() as conn:
+        app = conn.execute("SELECT * FROM mac_apps WHERE id = ?", (app_id,)).fetchone()
+    if not app:
+        abort(404, description="App not found.")
+    return app
+
+
+def versions_of(conn, app_id):
+    rows = conn.execute("SELECT * FROM mac_app_versions WHERE app_id = ?", (app_id,)).fetchall()
+    return sorted(rows, key=lambda v: version_key(v["version"]), reverse=True)
+
+
+def catalog():
+    """Every app with its deployed version and the newest version in progress."""
+    with db.get_conn() as conn:
+        apps = conn.execute("SELECT * FROM mac_apps ORDER BY name COLLATE NOCASE").fetchall()
+        rows = []
+        for a in apps:
+            versions = versions_of(conn, a["id"])
+            deployed = next((v for v in versions if v["status"] == "Deployed"), None)
+            pending = next((v for v in versions if v["status"] in IN_PROGRESS
+                            and (not deployed or version_key(v["version"]) > version_key(deployed["version"]))), None)
+            rows.append({"app": a, "deployed": deployed, "pending": pending, "count": len(versions)})
+    return rows
+
+
+# -------------------------------------------------------------------- pages
+
+
+@bp.get("")
+def index(error=None, form=None, status=200):
+    rows = catalog()
+    counts = {
+        "apps": len(rows),
+        "pending": sum(1 for r in rows if r["pending"]),
+        "on_hold": sum(1 for r in rows if r["pending"] and r["pending"]["status"] == "On hold"),
+        "none": sum(1 for r in rows if not r["deployed"]),
+    }
+    return render_template("mac_apps/index.html", rows=rows, counts=counts, deployments=DEPLOYMENTS,
+                           statuses=STATUSES, error=error, form=form or {}), status
+
+
+@bp.post("")
+def create():
+    data = _clean(request.form, APP_FIELDS)
+    problem = _app_problem(data)
+    if problem:
+        return index(error=problem, form=data, status=400)
+    with db.get_conn() as conn:
+        now = db._now()
+        cur = conn.execute(
+            "INSERT INTO mac_apps (name, bundle_id, vendor, category, deployment, notes, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (*[data[f] for f in APP_FIELDS], now, now))
+        app_id = cur.lastrowid
+        _log(conn, app_id, data["name"], "App added")
+        first = _clean(request.form, ("first_version", "first_status"))
+        if first["first_version"]:
+            status = first["first_status"] if first["first_status"] in STATUSES else "Deployed"
+            conn.execute(
+                "INSERT INTO mac_app_versions (app_id, version, status, deployed_date, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (app_id, first["first_version"], status, _today() if status == "Deployed" else "", now, now))
+            _log(conn, app_id, data["name"], f"Version {first['first_version']} added as {status}")
+    flash(f"Added “{data['name']}”.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+@bp.get("/<int:app_id>")
+def detail(app_id, error=None, status=200, open_form=None):
+    app = get_app(app_id)
+    with db.get_conn() as conn:
+        versions = versions_of(conn, app_id)
+        log = conn.execute("SELECT * FROM mac_app_log WHERE app_id = ? ORDER BY ts DESC, id DESC LIMIT 200",
+                           (app_id,)).fetchall()
+    return render_template("mac_apps/detail.html", app=app, versions=versions, log=log,
+                           deployments=DEPLOYMENTS, statuses=STATUSES, error=error,
+                           open_form=open_form, today=_today()), status
+
+
+@bp.post("/<int:app_id>/edit")
+def edit(app_id):
+    app = get_app(app_id)
+    data = _clean(request.form, APP_FIELDS)
+    problem = _app_problem(data, app_id)
+    if problem:
+        return detail(app_id, error=problem, status=400, open_form="app")
+    labels = {"name": "Name", "bundle_id": "Bundle ID", "vendor": "Vendor", "category": "Category",
+              "deployment": "Deployment", "notes": "Notes"}
+    changed = [f for f in APP_FIELDS if data[f] != app[f]]
+    if changed:
+        with db.get_conn() as conn:
+            conn.execute(
+                "UPDATE mac_apps SET name = ?, bundle_id = ?, vendor = ?, category = ?, deployment = ?, notes = ?, "
+                "updated_at = ? WHERE id = ?", (*[data[f] for f in APP_FIELDS], db._now(), app_id))
+            parts = [f"{labels[f]}: “{app[f] or '—'}” → “{data[f] or '—'}”" for f in changed if f != "notes"]
+            if "notes" in changed:
+                parts.append("Notes updated")
+            _log(conn, app_id, data["name"], "; ".join(parts))
+        flash("Saved.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+@bp.post("/<int:app_id>/delete")
+def delete(app_id):
+    app = get_app(app_id)
+    with db.get_conn() as conn:
+        _log(conn, app_id, app["name"], "App deleted (with its versions)")
+        conn.execute("DELETE FROM mac_apps WHERE id = ?", (app_id,))
+    flash(f"Deleted “{app['name']}”. Its history stays in the activity log.")
+    return redirect(url_for(".index"))
+
+
+# ------------------------------------------------------------------ versions
+
+
+@bp.post("/<int:app_id>/versions")
+def add_version(app_id):
+    app = get_app(app_id)
+    data = _clean(request.form, VERSION_FIELDS)
+    problem = _version_problem(data, app_id)
+    if problem:
+        return detail(app_id, error=problem, status=400, open_form="version")
+    if data["status"] == "Deployed" and not data["deployed_date"]:
+        data["deployed_date"] = _today()
+    with db.get_conn() as conn:
+        now = db._now()
+        cur = conn.execute(
+            "INSERT INTO mac_app_versions (app_id, version, status, release_date, deployed_date, notes, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (app_id, *[data[f] for f in VERSION_FIELDS], now, now))
+        _log(conn, app_id, app["name"], f"Version {data['version']} added as {data['status']}")
+        if data["status"] == "Deployed":
+            _retire_other_deployed(conn, app, cur.lastrowid)
+        _touch(conn, app_id)
+    flash(f"Added version {data['version']}.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+def _get_version(app_id, version_id):
+    with db.get_conn() as conn:
+        v = conn.execute("SELECT * FROM mac_app_versions WHERE id = ? AND app_id = ?",
+                         (version_id, app_id)).fetchone()
+    if not v:
+        abort(404, description="Version not found.")
+    return v
+
+
+@bp.post("/<int:app_id>/versions/<int:version_id>")
+def edit_version(app_id, version_id):
+    """Full edit (version, dates, notes) or just a status change."""
+    app = get_app(app_id)
+    old = _get_version(app_id, version_id)
+    data = {f: old[f] for f in VERSION_FIELDS}
+    data.update({k: v for k, v in _clean(request.form, VERSION_FIELDS).items() if k in request.form})
+    problem = _version_problem(data, app_id, version_id)
+    if problem:
+        return detail(app_id, error=problem, status=400)
+    if data["status"] == "Deployed" and old["status"] != "Deployed" and not data["deployed_date"]:
+        data["deployed_date"] = _today()
+    changed = [f for f in VERSION_FIELDS if data[f] != old[f]]
+    if not changed:
+        return redirect(url_for(".detail", app_id=app_id))
+    with db.get_conn() as conn:
+        conn.execute(
+            "UPDATE mac_app_versions SET version = ?, status = ?, release_date = ?, deployed_date = ?, notes = ?, "
+            "updated_at = ? WHERE id = ?", (*[data[f] for f in VERSION_FIELDS], db._now(), version_id))
+        parts = []
+        if "version" in changed:
+            parts.append(f"renamed from {old['version']}")
+        if "status" in changed:
+            parts.append(f"{old['status']} → {data['status']}")
+        for f, label in (("release_date", "release date"), ("deployed_date", "deployed date")):
+            if f in changed:
+                parts.append(f"{label} {data[f] or 'cleared'}")
+        if "notes" in changed:
+            parts.append("notes updated")
+        _log(conn, app_id, app["name"], f"Version {data['version']}: " + ", ".join(parts))
+        if data["status"] == "Deployed":
+            _retire_other_deployed(conn, app, version_id)
+        _touch(conn, app_id)
+    flash(f"Version {data['version']} updated.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+@bp.post("/<int:app_id>/versions/<int:version_id>/delete")
+def delete_version(app_id, version_id):
+    app = get_app(app_id)
+    v = _get_version(app_id, version_id)
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM mac_app_versions WHERE id = ?", (version_id,))
+        _log(conn, app_id, app["name"], f"Version {v['version']} deleted (was {v['status']})")
+        _touch(conn, app_id)
+    flash(f"Deleted version {v['version']}.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+# --------------------------------------------------------- log and exports
+
+
+@bp.get("/log")
+def log():
+    with db.get_conn() as conn:
+        entries = conn.execute("SELECT * FROM mac_app_log ORDER BY ts DESC, id DESC LIMIT 500").fetchall()
+    return render_template("mac_apps/log.html", entries=entries)
+
+
+def _csv(filename, header, rows):
+    buf = io.StringIO()
+    buf.write("﻿")  # Excel opens it as UTF-8
+    w = csv.writer(buf)
+    w.writerow(header)
+    w.writerows(rows)
+    return Response(buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@bp.get("/export/catalog.csv")
+def export_catalog():
+    rows = [[r["app"]["name"], r["app"]["vendor"], r["app"]["category"], r["app"]["bundle_id"],
+             r["app"]["deployment"],
+             r["deployed"]["version"] if r["deployed"] else "",
+             r["deployed"]["deployed_date"] if r["deployed"] else "",
+             r["pending"]["version"] if r["pending"] else "",
+             r["pending"]["status"] if r["pending"] else "",
+             r["app"]["notes"]] for r in catalog()]
+    return _csv(f"mac_apps_{_today()}.csv",
+                ["App", "Vendor", "Category", "Bundle ID", "Deployment", "Deployed version", "Deployed on",
+                 "Next version", "Next version status", "Notes"], rows)
+
+
+@bp.get("/export/versions.csv")
+def export_versions():
+    with db.get_conn() as conn:
+        rows = conn.execute(
+            "SELECT a.name, v.version, v.status, v.release_date, v.deployed_date, v.notes, v.updated_at "
+            "FROM mac_app_versions v JOIN mac_apps a ON a.id = v.app_id").fetchall()
+    # by app, newest version first (two stable sorts)
+    rows = sorted(rows, key=lambda r: version_key(r[1]), reverse=True)
+    rows = sorted(rows, key=lambda r: r[0].lower())
+    return _csv(f"mac_app_versions_{_today()}.csv",
+                ["App", "Version", "Status", "Release date", "Deployed on", "Notes", "Last change (UTC)"],
+                [list(r) for r in rows])
+
+
+@bp.get("/export/log.csv")
+def export_log():
+    with db.get_conn() as conn:
+        rows = conn.execute("SELECT ts, app_name, message FROM mac_app_log ORDER BY ts DESC, id DESC").fetchall()
+    return _csv(f"mac_apps_log_{_today()}.csv", ["Time (UTC)", "App", "Change"], [list(r) for r in rows])

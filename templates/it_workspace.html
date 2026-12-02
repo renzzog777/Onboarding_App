@@ -58,5 +58,16 @@
         <span class="home-tile-label">Ping Monitor</span>
         <span class="home-tile-desc">Live network status, outages, latency charts and CSV exports</span>
     </a>
+    <a class="home-tile" href="{{ url_for('mac_apps.index') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="6" y="8" width="36" height="25" rx="3" stroke="currentColor" stroke-width="2"/>
+            <path d="M18 40h12M24 33v7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <rect x="13" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="2"/>
+            <rect x="24" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="2"/>
+            <path d="M35 17.5h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="home-tile-label">Mac Apps</span>
+        <span class="home-tile-desc">The apps we manage in Jamf: deployed versions, testing and change history</span>
+    </a>
 </div>
 {% endblock %}

@@ -38,6 +38,7 @@ from werkzeug.utils import secure_filename
 import automations
 import chatbot
 import it_knowledge
+import mac_apps
 import pingmon.web as ping_monitor
 import database as db
 import network_lookup
@@ -107,6 +108,7 @@ app.register_blueprint(chatbot.bp)
 app.register_blueprint(automations.bp)
 app.register_blueprint(it_knowledge.bp)
 app.register_blueprint(ping_monitor.bp)
+app.register_blueprint(mac_apps.bp)
 
 TEST_ORDER = db.TEST_ORDER  # ["mouse", "keyboard", "headset", "webcam", "network"]
 

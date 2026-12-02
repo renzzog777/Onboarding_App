@@ -924,3 +924,39 @@ textarea.markdown-editor {
 @media (max-width: 520px) {
     .home-menu.workspace-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Mac Apps ---------- */
+.container.container-mid { max-width: 72rem; }
+input[type=date], input[type=search] {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3); width: 100%; color-scheme: dark;
+}
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+.add-card > summary { cursor: pointer; list-style: none; }
+.add-card > summary::-webkit-details-marker { display: none; }
+.add-card > summary h2, .add-card > summary b { display: inline; }
+.add-card > summary::before { content: "+ "; color: var(--primary); font-weight: 600; }
+.add-card[open] > summary::before { content: "− "; }
+.add-card[open] > summary { margin-bottom: var(--space-3); }
+details.add-card:not(.card) { margin-bottom: var(--space-5); }
+.card-title-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); flex-wrap: wrap; }
+.mac-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); margin: var(--space-5) 0; }
+.mac-stats div { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); }
+.mac-stats b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.mac-stats span { color: var(--muted); font-size: 0.875rem; }
+.search-row select { width: auto; margin-top: 0; }
+.status-pill.v-Deployed { background: var(--pass); }
+.status-pill.v-Approved { background: var(--primary); }
+.status-pill.v-Testing { background: var(--warn); }
+.status-pill.v-On-hold { background: var(--fail); }
+.status-pill.v-Retired { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+.status-form select { width: auto; margin: 0 0 0 var(--space-2); padding: 0.15rem 0.35rem; font-size: 0.8125rem; }
+.mac-note-cell { white-space: pre-wrap; max-width: 24rem; }
+.mac-notes { white-space: pre-wrap; padding: var(--space-4) var(--space-5); }
+.row-edit { display: inline-block; text-align: left; }
+.row-edit > summary { cursor: pointer; color: var(--primary); display: inline; }
+.row-edit[open] form { min-width: 16rem; margin-top: var(--space-2); }
+.mac-log { list-style: none; padding: 0; margin: 0; }
+.mac-log li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.mac-log li:last-child { border-bottom: 0; }

@@ -1,0 +1,32 @@
+{% macro pill(status) -%}
+<span class="status-pill v-{{ status|replace(' ', '-') }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro app_fields(deployments, a) -%}
+<div class="form-grid">
+    <label>App name <span class="muted">(required)</span>
+        <input type="text" name="name" value="{{ a.get('name', '') }}" required maxlength="200" placeholder="Microsoft Teams">
+    </label>
+    <label>Vendor
+        <input type="text" name="vendor" value="{{ a.get('vendor', '') }}" maxlength="200" placeholder="Microsoft">
+    </label>
+    <label>Bundle ID
+        <input type="text" name="bundle_id" value="{{ a.get('bundle_id', '') }}" maxlength="200" placeholder="com.microsoft.teams2">
+    </label>
+    <label>Category
+        <input type="text" name="category" value="{{ a.get('category', '') }}" maxlength="200" placeholder="Communication" list="mac-app-categories">
+    </label>
+    <label>Deployment
+        <select name="deployment">
+            <option value="">—</option>
+            {% for d in deployments %}<option {{ 'selected' if a.get('deployment') == d }}>{{ d }}</option>{% endfor %}
+        </select>
+    </label>
+</div>
+<label>Notes
+    <textarea name="notes" rows="3" maxlength="2000" placeholder="Jamf policy name, scope, known issues, license info...">{{ a.get('notes', '') }}</textarea>
+</label>
+<datalist id="mac-app-categories">
+    {% for c in ['Browser', 'Communication', 'Productivity', 'Security', 'Remote support', 'VPN', 'Utilities', 'Development', 'Design'] %}<option value="{{ c }}">{% endfor %}
+</datalist>
+{%- endmacro %}

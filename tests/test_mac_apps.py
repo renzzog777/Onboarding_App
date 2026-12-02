@@ -1,0 +1,152 @@
+"""Mac Apps: a hand-kept catalog of the apps managed in Jamf, their
+versions (Testing -> Approved -> Deployed, On hold, Retired) and a log
+of every change."""
+import pytest
+
+import app as app_module
+import database as db
+import mac_apps
+
+
+@pytest.fixture(autouse=True)
+def clean():
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM mac_app_log")
+        conn.execute("DELETE FROM mac_apps")
+    yield
+
+
+@pytest.fixture
+def it():
+    c = app_module.app.test_client()
+    with c.session_transaction() as s:
+        s["is_admin"] = True
+    return c
+
+
+def add_app(it, name="Microsoft Teams", **extra):
+    data = {"name": name, "vendor": "Microsoft", "category": "Communication",
+            "bundle_id": "com.microsoft.teams2", "deployment": "Jamf App Installers", **extra}
+    return it.post("/it/apps", data=data)
+
+
+def app_id(name="Microsoft Teams"):
+    with db.get_conn() as conn:
+        return conn.execute("SELECT id FROM mac_apps WHERE name = ?", (name,)).fetchone()[0]
+
+
+def versions(i):
+    with db.get_conn() as conn:
+        return {r["version"]: r["status"] for r in conn.execute(
+            "SELECT version, status FROM mac_app_versions WHERE app_id = ?", (i,))}
+
+
+def log(i):
+    with db.get_conn() as conn:
+        return [r[0] for r in conn.execute("SELECT message FROM mac_app_log WHERE app_name IN "
+                                           "(SELECT name FROM mac_apps WHERE id = ?) OR app_id = ? ORDER BY id", (i, i))]
+
+
+@pytest.mark.parametrize("url", ["/it/apps", "/it/apps/1", "/it/apps/log", "/it/apps/export/catalog.csv"])
+def test_needs_the_it_login(url):
+    r = app_module.app.test_client().get(url)
+    assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
+
+
+def test_tile_menu_and_empty_page(it):
+    ws = it.get("/it").data.decode()
+    assert 'class="home-tile" href="/it/apps"' in ws and '<a href="/it/apps">Mac Apps</a>' in ws
+    page = it.get("/it/apps").data.decode()
+    assert "No apps yet" in page and "<details class=\"card add-card\" open" in page
+
+
+def test_add_app_with_current_version(it):
+    r = add_app(it, first_version="24.10.1", first_status="Deployed")
+    i = app_id()
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/it/apps/{i}")
+    assert versions(i) == {"24.10.1": "Deployed"}
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "Microsoft Teams" in page and "com.microsoft.teams2" in page and "<b>24.10.1</b>" in page
+    assert "App added" in page and "Version 24.10.1 added as Deployed" in page
+
+
+def test_validation(it):
+    assert "name is required" in add_app(it, name=" ").data.decode()
+    add_app(it)
+    r = add_app(it, name="microsoft teams")
+    assert r.status_code == 400 and "already an app called" in r.data.decode()
+    assert add_app(it, name="X", deployment="Carrier pigeon").status_code == 400
+    i = app_id()
+    it.post(f"/it/apps/{i}/versions", data={"version": "1.0", "status": "Testing"})
+    r = it.post(f"/it/apps/{i}/versions", data={"version": "1.0", "status": "Testing"})
+    assert r.status_code == 400 and "already listed" in r.data.decode()
+    assert it.post(f"/it/apps/{i}/versions", data={"version": "2", "status": "Nope"}).status_code == 400
+    assert it.post(f"/it/apps/{i}/versions", data={"version": "2", "status": "Testing",
+                                                   "release_date": "31/12/2026"}).status_code == 400
+
+
+def test_deploying_retires_the_previous_version(it):
+    add_app(it, first_version="1.0", first_status="Deployed")
+    i = app_id()
+    it.post(f"/it/apps/{i}/versions", data={"version": "1.1", "status": "Testing", "notes": "SSO ok"})
+    assert versions(i) == {"1.0": "Deployed", "1.1": "Testing"}
+    rows = mac_apps.catalog()
+    assert rows[0]["deployed"]["version"] == "1.0" and rows[0]["pending"]["version"] == "1.1"
+
+    with db.get_conn() as conn:
+        v11 = conn.execute("SELECT id FROM mac_app_versions WHERE version = '1.1'").fetchone()[0]
+    it.post(f"/it/apps/{i}/versions/{v11}", data={"status": "Deployed"})
+    assert versions(i) == {"1.0": "Retired", "1.1": "Deployed"}
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT deployed_date, notes FROM mac_app_versions WHERE id = ?", (v11,)).fetchone()[0]
+    entries = log(i)
+    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and "Version 1.0: Deployed → Retired (replaced)" in entries
+    assert mac_apps.catalog()[0]["pending"] is None
+
+
+def test_edit_and_delete(it):
+    add_app(it)
+    i = app_id()
+    it.post(f"/it/apps/{i}/edit", data={"name": "Teams", "vendor": "Microsoft", "category": "Chat",
+                                        "bundle_id": "com.microsoft.teams2", "deployment": "Self Service",
+                                        "notes": "Policy: Teams-Latest"})
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "Category: “Communication” → “Chat”" in page and "Notes updated" in page and "Policy: Teams-Latest" in page
+
+    it.post(f"/it/apps/{i}/versions", data={"version": "2.0", "status": "Testing"})
+    with db.get_conn() as conn:
+        v = conn.execute("SELECT id FROM mac_app_versions").fetchone()[0]
+    it.post(f"/it/apps/{i}/versions/{v}", data={"version": "2.0.1", "release_date": "2026-12-01",
+                                                "deployed_date": "", "notes": "hotfix"})
+    assert versions(i) == {"2.0.1": "Testing"}
+    it.post(f"/it/apps/{i}/versions/{v}/delete")
+    assert versions(i) == {}
+
+    it.post(f"/it/apps/{i}/delete")
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM mac_apps").fetchone()[0] == 0
+    logpage = it.get("/it/apps/log").data.decode()
+    assert "App deleted (with its versions)" in logpage and "renamed from 2.0" in logpage
+
+
+def test_version_sorting_and_csv(it):
+    assert sorted(["1.0.9", "1.0.10", "9.10", "10.2", "2"], key=mac_apps.version_key) == ["1.0.9", "1.0.10", "2", "9.10", "10.2"]
+    add_app(it, first_version="9.10")
+    add_app(it, name="Google Chrome", vendor="Google", bundle_id="com.google.Chrome")
+    i = app_id()
+    it.post(f"/it/apps/{i}/versions", data={"version": "10.2", "status": "On hold", "notes": "breaks, SSO"})
+    cat = it.get("/it/apps/export/catalog.csv")
+    text = cat.data.decode("utf-8-sig")
+    assert "attachment" in cat.headers["Content-Disposition"]
+    assert text.splitlines()[1].startswith("Google Chrome") and "Microsoft Teams,Microsoft" in text
+    assert ",9.10," in text and ",10.2,On hold," in text
+    ver = it.get("/it/apps/export/versions.csv").data.decode("utf-8-sig").splitlines()
+    assert ver[1].startswith("Microsoft Teams,10.2,On hold") and ver[2].startswith("Microsoft Teams,9.10,Deployed")
+    assert '"breaks, SSO"' in ver[1]
+    assert "Version 10.2 added as On hold" in it.get("/it/apps/export/log.csv").data.decode("utf-8-sig")
+
+
+def test_wrong_ids_404(it):
+    assert it.get("/it/apps/999").status_code == 404
+    add_app(it)
+    assert it.post(f"/it/apps/{app_id()}/versions/999", data={"status": "Deployed"}).status_code == 404
