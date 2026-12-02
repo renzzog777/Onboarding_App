@@ -1,4 +1,4 @@
-"""Manage Tutorials upload: the title defaults to the file name."""
+"""Manage Advisors Knowledge upload: the title defaults to the file name."""
 import io
 
 import pytest

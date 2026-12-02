@@ -1,4 +1,4 @@
-// Manage Tutorials: while any guide is Pending/Processing, poll the
+// Manage Advisors Knowledge: while any guide is Pending/Processing, poll the
 // knowledge base status and update the Assistant pills in place (no page
 // reload, so a file already chosen in a form is not lost). Stops polling
 // once nothing is busy. Text is always set with textContent.

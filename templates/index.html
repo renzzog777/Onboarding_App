@@ -2,7 +2,7 @@
 {% block title %}Home{% endblock %}
 {% block content %}
 <img class="home-logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="88" height="88">
-<h1 class="home-title">IT Onboarding Tools</h1>
+<h1 class="home-title">SDS IT Tools</h1>
 
 <div class="home-menu">
     <a class="home-tile" href="{{ url_for('tests_start') }}">
@@ -20,8 +20,10 @@
             <path d="M8 10c0-1.1.9-2 2-2h12v32H10a2 2 0 0 1-2-2V10Z" stroke="currentColor" stroke-width="2"/>
             <path d="M40 10c0-1.1-.9-2-2-2H26v32h12a2 2 0 0 0 2-2V10Z" stroke="currentColor" stroke-width="2"/>
         </svg>
-        <span class="home-tile-label">Tutorials and Chat Bot</span>
+        <span class="home-tile-label">Chat Bot</span>
         <span class="home-tile-desc">macOS setup guides (PDF) and a chat bot that answers from them</span>
     </a>
+
 </div>
+<p class="workspace-switch muted">IT department? <a href="{{ url_for('it_workspace') }}">Open the IT Workspace</a></p>
 {% endblock %}

@@ -11,6 +11,10 @@ _TMP = tempfile.mkdtemp(prefix="onboarding-tests-")
 # Knowledge base paths are read from the environment at import time.
 os.environ["KB_DATA_DIR"] = os.path.join(_TMP, "data")
 os.environ["KB_TUTORIALS_DIR"] = os.path.join(_TMP, "uploads", "tutorials")
+os.environ["KB_IT_DOCS_DIR"] = os.path.join(_TMP, "uploads", "it_docs")
+os.environ["MAESTRO_RUNS_DIR"] = os.path.join(_TMP, "data", "automations", "maestro")
+os.environ["PING_DATA_DIR"] = os.path.join(_TMP, "data", "ping")
+os.environ["PING_STATUS_FILE"] = os.path.join(_TMP, "ping_status.json")
 
 import database  # noqa: E402
 

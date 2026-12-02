@@ -1,4 +1,6 @@
-"""data/kb.db: per-guide status, chunks and their vectors (sqlite-vec).
+"""data/kb.db (advisor tutorials) and data/kb_it.db (IT knowledge): per-document
+status, chunks and their vectors (sqlite-vec). Every function takes
+col=config.TUTORIALS | config.IT and only ever opens that one database.
 
 Statuses: pending -> processing -> indexed | failed | needs_ocr.
 A guide's chunks + vectors are always replaced or deleted in one
@@ -51,11 +53,12 @@ def _now():
 
 
 @contextmanager
-def connect():
+def connect(col=config.TUTORIALS):
     import sqlite_vec
 
-    os.makedirs(os.path.dirname(config.KB_DB), exist_ok=True)
-    conn = sqlite3.connect(config.KB_DB, timeout=15)
+    path = config.db_path(col)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    conn = sqlite3.connect(path, timeout=15)
     conn.row_factory = sqlite3.Row
     try:
         conn.enable_load_extension(True)
@@ -76,10 +79,10 @@ def connect():
 # ----------------------------------------------------------------- status
 
 
-def enqueue(resource_id, pdf_sha256=None, *, keep_edits=True):
+def enqueue(resource_id, pdf_sha256=None, *, keep_edits=True, col=config.TUTORIALS):
     """Mark a guide pending (insert or reset). keep_edits=False forgets an
     edited Markdown (used when the PDF itself is replaced)."""
-    with connect() as c:
+    with connect(col) as c:
         c.execute(
             """INSERT INTO kb_documents (resource_id, status, pdf_sha256, updated_at)
                VALUES (?, 'pending', ?, ?)
@@ -92,22 +95,22 @@ def enqueue(resource_id, pdf_sha256=None, *, keep_edits=True):
         )
 
 
-def set_status(resource_id, status, error=None, **fields):
+def set_status(resource_id, status, error=None, *, col=config.TUTORIALS, **fields):
     assert status in STATUSES
     cols = {"status": status, "error": error, "updated_at": _now(), **fields}
-    with connect() as c:
+    with connect(col) as c:
         c.execute(
             f"UPDATE kb_documents SET {', '.join(f'{k} = ?' for k in cols)} WHERE resource_id = ?",
             (*cols.values(), resource_id),
         )
 
 
-def save_edited_markdown(resource_id, text, pdf_sha256=None):
+def save_edited_markdown(resource_id, text, pdf_sha256=None, *, col=config.TUTORIALS):
     """Store admin-edited Markdown and queue it. The file is written first and
     the row flips to pending + md_edited in one statement, so a running
     worker can never pick the guide up half-way and re-convert the PDF."""
-    path = write_markdown(resource_id, text)
-    with connect() as c:
+    path = write_markdown(resource_id, text, col=col)
+    with connect(col) as c:
         c.execute(
             """INSERT INTO kb_documents (resource_id, status, pdf_sha256, md_path, md_edited, updated_at)
                VALUES (?, 'pending', ?, ?, 1, ?)
@@ -118,27 +121,27 @@ def save_edited_markdown(resource_id, text, pdf_sha256=None):
         )
 
 
-def get(resource_id):
-    with connect() as c:
+def get(resource_id, *, col=config.TUTORIALS):
+    with connect(col) as c:
         row = c.execute("SELECT * FROM kb_documents WHERE resource_id = ?", (resource_id,)).fetchone()
     return dict(row) if row else None
 
 
-def all_documents():
+def all_documents(*, col=config.TUTORIALS):
     """{resource_id: row dict} for the admin page."""
-    with connect() as c:
+    with connect(col) as c:
         return {r["resource_id"]: dict(r) for r in c.execute("SELECT * FROM kb_documents")}
 
 
-def ids_with_status(*statuses):
-    with connect() as c:
+def ids_with_status(*statuses, col=config.TUTORIALS):
+    with connect(col) as c:
         q = f"SELECT resource_id FROM kb_documents WHERE status IN ({','.join('?' * len(statuses))}) ORDER BY updated_at, resource_id"
         return [r[0] for r in c.execute(q, statuses)]
 
 
-def requeue_stuck():
+def requeue_stuck(*, col=config.TUTORIALS):
     """processing rows left behind by a crash/restart go back to pending."""
-    with connect() as c:
+    with connect(col) as c:
         return c.execute(
             "UPDATE kb_documents SET status = 'pending', updated_at = ? WHERE status = 'processing'", (_now(),)
         ).rowcount
@@ -167,14 +170,14 @@ def _ensure_vec(c, model, dim):
         )
 
 
-def index_info():
-    with connect() as c:
+def index_info(*, col=config.TUTORIALS):
+    with connect(col) as c:
         return {"embed_model": _meta(c, "embed_model"), "dim": _meta(c, "dim")}
 
 
-def reset_index():
+def reset_index(*, col=config.TUTORIALS):
     """Drop every chunk and vector (EMBED_MODEL changed)."""
-    with connect() as c:
+    with connect(col) as c:
         c.execute("DROP TABLE IF EXISTS kb_vec")
         c.execute("DELETE FROM kb_chunks")
         c.execute("DELETE FROM kb_meta")
@@ -190,14 +193,14 @@ def _delete_chunks(c, resource_id):
     c.execute("DELETE FROM kb_chunks WHERE resource_id = ?", (resource_id,))
 
 
-def replace_chunks(resource_id, title, chunks, vectors, *, model, **doc_fields):
+def replace_chunks(resource_id, title, chunks, vectors, *, model, col=config.TUTORIALS, **doc_fields):
     """Swap a guide's chunks/vectors for new ones and mark it indexed - all
     in one transaction."""
     import sqlite_vec
 
     if len(chunks) != len(vectors):
         raise ValueError("one vector per chunk")
-    with connect() as c:
+    with connect(col) as c:
         if vectors:
             _ensure_vec(c, model, len(vectors[0]))
         _delete_chunks(c, resource_id)
@@ -218,29 +221,29 @@ def replace_chunks(resource_id, title, chunks, vectors, *, model, **doc_fields):
         )
 
 
-def delete_document(resource_id):
+def delete_document(resource_id, *, col=config.TUTORIALS):
     """Remove a guide's status row, chunks, vectors and Markdown file."""
-    with connect() as c:
+    with connect(col) as c:
         _delete_chunks(c, resource_id)
         c.execute("DELETE FROM kb_documents WHERE resource_id = ?", (resource_id,))
     try:
-        os.remove(config.md_path(resource_id))
+        os.remove(config.md_path(resource_id, col))
     except FileNotFoundError:
         pass
 
 
-def chunks_for(resource_id):
-    with connect() as c:
+def chunks_for(resource_id, *, col=config.TUTORIALS):
+    with connect(col) as c:
         return [dict(r) for r in c.execute(
             "SELECT * FROM kb_chunks WHERE resource_id = ? ORDER BY ord", (resource_id,))]
 
 
-def search(query_vector, k=4):
+def search(query_vector, k=4, *, col=config.TUTORIALS):
     """Nearest chunks to an embedded question: [{resource_id, title, section,
     text, words, distance}] best first. Only indexed guides are returned."""
     import sqlite_vec
 
-    with connect() as c:
+    with connect(col) as c:
         if not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'kb_vec'").fetchone():
             return []
         dim = int(_meta(c, "dim"))
@@ -261,17 +264,17 @@ def search(query_vector, k=4):
 # --------------------------------------------------------------- markdown
 
 
-def read_markdown(resource_id):
+def read_markdown(resource_id, *, col=config.TUTORIALS):
     try:
-        with open(config.md_path(resource_id), encoding="utf-8") as f:
+        with open(config.md_path(resource_id, col), encoding="utf-8") as f:
             return f.read()
     except FileNotFoundError:
         return None
 
 
-def write_markdown(resource_id, text):
-    os.makedirs(config.MD_DIR, exist_ok=True)
-    path = config.md_path(resource_id)
+def write_markdown(resource_id, text, *, col=config.TUTORIALS):
+    os.makedirs(config.md_dir(col), exist_ok=True)
+    path = config.md_path(resource_id, col)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)

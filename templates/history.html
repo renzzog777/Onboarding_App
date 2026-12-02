@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}History{% endblock %}
+{% block title %}Peripherals Tests Results{% endblock %}
 {% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Peripherals Tests Results</p>
 <div class="card">
-    <h1>Test history</h1>
+    <h1>Peripherals Tests Results</h1>
     <form method="GET" action="{{ url_for('history') }}" class="search-row">
         <input type="text" name="q" placeholder="Search by name or CIM number" value="{{ query }}">
         <button type="submit" style="margin-top:0;">Search</button>

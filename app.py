@@ -35,7 +35,11 @@ from flask import (
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
+import automations
 import chatbot
+import it_knowledge
+import mac_apps
+import pingmon.web as ping_monitor
 import database as db
 import network_lookup
 import pdf_report
@@ -55,7 +59,8 @@ ALLOWED_EXTENSIONS = {
     "pdf": {"pdf"},
 }
 
-# The admin password gates the tutorial upload/delete pages. Set it via the
+# The admin password gates the IT Workspace (Peripherals Tests Results, Manage Advisors Knowledge,
+# Automations). Set it via the
 # ADMIN_PASSWORD environment variable in production (see deploy/README.md
 # and deploy/peripheral-test.service) - the fallback below is only for
 # local development and prints a warning so it's never mistaken for secure.
@@ -100,6 +105,10 @@ os.makedirs(TUTORIALS_DIR, exist_ok=True)
 os.makedirs(THUMBNAIL_DIR, exist_ok=True)
 
 app.register_blueprint(chatbot.bp)
+app.register_blueprint(automations.bp)
+app.register_blueprint(it_knowledge.bp)
+app.register_blueprint(ping_monitor.bp)
+app.register_blueprint(mac_apps.bp)
 
 TEST_ORDER = db.TEST_ORDER  # ["mouse", "keyboard", "headset", "webcam", "network"]
 
@@ -424,10 +433,22 @@ def admin_login():
         password = request.form.get("password", "")
         if password == ADMIN_PASSWORD:
             session["is_admin"] = True
-            next_url = request.values.get("next") or url_for("admin_resources")
+            next_url = request.values.get("next") or ""
+            # Only same-site paths, so the login can't bounce people elsewhere.
+            if not next_url.startswith("/") or next_url.startswith("//") or "\\" in next_url:
+                next_url = url_for("it_workspace")
             return redirect(next_url)
         error = "Incorrect password."
     return render_template("admin_login.html", error=error)
+
+
+@app.route("/it")
+@admin_required
+def it_workspace():
+    """IT department workspace: IT Assistant, Manage IT Knowledge, Peripherals Tests Results,
+    Manage Advisors Knowledge, Automations.
+    Same password and session as the former Admin pages."""
+    return render_template("it_workspace.html")
 
 
 @app.route("/admin/logout")
@@ -656,7 +677,7 @@ def edit_markdown(resource_id):
 @app.route("/admin/resources/kb-status")
 @admin_required
 def kb_status():
-    """Polled by the Manage Tutorials page while guides are being indexed."""
+    """Polled by the Manage Advisors Knowledge page while guides are being indexed."""
     return jsonify(
         {
             str(rid): {"status": d["status"], "chunks": d["chunks"], "error": d["error"]}

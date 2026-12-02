@@ -360,7 +360,7 @@ def generate(
             ],
             [
                 "Voice recording (counting 1-10)",
-                "Saved - see History for playback" if headset.get("recording_path") else "Not saved",
+                "Saved - see Peripherals Tests Results for playback" if headset.get("recording_path") else "Not saved",
             ],
         ]
         story.append(Spacer(1, 6))
@@ -452,7 +452,7 @@ def generate(
     story.append(Spacer(1, 24))
     story.append(
         Paragraph(
-            "Generated automatically by IT Onboarding Tools.",
+            "Generated automatically by SDS IT Tools.",
             styles["Normal"],
         )
     )

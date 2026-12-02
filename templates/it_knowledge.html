@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Manage IT Knowledge{% endblock %}
+{% macro kb_pill(k) -%}
+    {%- if not k -%}
+        <span class="status-pill kb-none" title="Not in the IT Assistant's knowledge base yet">Not indexed</span>
+    {%- elif k['status'] == 'indexed' -%}
+        <span class="status-pill PASS" title="{{ k['chunks'] }} chunks">Indexed</span>
+    {%- elif k['status'] == 'needs_ocr' -%}
+        <span class="status-pill PARTIAL" title="{{ k['error'] }}">Needs OCR</span>
+    {%- elif k['status'] == 'failed' -%}
+        <span class="status-pill FAIL" title="{{ k['error'] }}">Failed</span>
+    {%- elif k['status'] == 'processing' -%}
+        <span class="status-pill in_progress kb-busy">Processing</span>
+    {%- else -%}
+        <span class="status-pill in_progress kb-busy">Pending</span>
+    {%- endif -%}
+{%- endmacro %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Manage IT Knowledge</p>
+<div class="card">
+    <h1>Manage IT knowledge</h1>
+    <p class="muted">Documents the <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> answers from: known issues and their solutions. They are only visible in the IT Workspace, never to advisors, and separate from the advisors' Chat Bot guides.</p>
+
+    <form method="POST" action="{{ url_for('it_knowledge.upload') }}" enctype="multipart/form-data">
+        <label for="file">PDF or Markdown files</label>
+        <input type="file" id="file" name="file" accept=".pdf,.md,.markdown,application/pdf,text/markdown" multiple required>
+        <p class="muted hint">Select one or more files. PDFs are converted to Markdown automatically for better answers; .md files are used as they are (UTF-8, up to 1 MB). Each document is named after its file (VPN_Error_809.pdf becomes &ldquo;VPN Error 809&rdquo;).</p>
+
+        <label for="title">Title <span class="muted">(optional, single file only)</span></label>
+        <input type="text" id="title" name="title" placeholder="Leave blank to use the file name">
+
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        {% if uploaded %}<p class="upload-ok">Uploaded {{ uploaded }} document{{ '' if uploaded == 1 else 's' }}. The IT Assistant can use {{ 'it' if uploaded == 1 else 'them' }} once {{ 'it shows' if uploaded == 1 else 'they show' }} Indexed below.</p>{% endif %}
+        {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
+
+        <button type="submit">Upload</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Documents</h2>
+    <p class="muted hint">Each document is converted to Markdown (PDFs) and indexed in the background, usually within a minute. Use Markdown to check or correct the text the IT Assistant reads.</p>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead>
+            <tr><th>Title</th><th>Type</th><th>Uploaded</th><th>IT Assistant</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for d in docs %}
+            {% set k = kb_docs.get(d['id']) %}
+            <tr>
+                <td>{{ d['title'] }}</td>
+                <td><span class="muted">{{ 'PDF' if d['file_type'] == 'pdf' else 'Markdown' }}</span></td>
+                <td>{{ d['uploaded_at'][:16].replace('T', ' ') }}</td>
+                <td class="kb-cell" data-resource="{{ d['id'] }}">
+                    {{ kb_pill(k) }}{% if k and k['md_edited'] %} <span class="muted hint" title="The IT Assistant uses Markdown edited by IT">edited</span>{% endif %}
+                </td>
+                <td class="row-actions">
+                    <a href="{{ url_for('it_knowledge.download', doc_id=d['id']) }}">Download</a>
+                    &middot; <a href="{{ url_for('it_knowledge.markdown', doc_id=d['id']) }}">Markdown</a>
+                    {% if not k or k['status'] in ('failed', 'needs_ocr') %}
+                    &middot;
+                    <form method="POST" action="{{ url_for('it_knowledge.reindex', doc_id=d['id']) }}" class="inline-form">
+                        <button type="submit" class="secondary small-btn">{{ 'Index' if not k else 'Retry' }}</button>
+                    </form>
+                    {% endif %}
+                    &middot;
+                    <form method="POST" action="{{ url_for('it_knowledge.delete', doc_id=d['id']) }}" class="inline-form" onsubmit="return confirm('Delete this document? Its file, Markdown and IT Assistant index are removed.');">
+                        <button type="submit" class="secondary small-btn">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="5" class="muted">No documents uploaded yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='js/admin_kb.js') }}" data-endpoint="{{ url_for('it_knowledge.status') }}"></script>
+{% endblock %}

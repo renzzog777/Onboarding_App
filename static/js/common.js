@@ -10,16 +10,30 @@ async function saveTestResult(testType, sessionId, payload) {
     return res.json();
 }
 
-// Admin dropdown: close on outside click or Escape.
-document.addEventListener("click", (e) => {
-    document.querySelectorAll("details.nav-menu[open]").forEach((menu) => {
-        if (!menu.contains(e.target)) menu.removeAttribute("open");
+// Top menus (Home, IT Workspace): the title is a link to its page; the menu
+// opens on hover (CSS) or with the arrow button (touch, keyboard). Clicking
+// outside or pressing Escape closes it.
+function closeMenus(except) {
+    document.querySelectorAll(".nav-menu.open").forEach((menu) => {
+        if (menu === except) return;
+        menu.classList.remove("open");
+        menu.querySelector(".nav-menu-toggle").setAttribute("aria-expanded", "false");
     });
+}
+document.querySelectorAll(".nav-menu-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        const menu = btn.closest(".nav-menu");
+        closeMenus(menu);
+        const open = menu.classList.toggle("open");
+        btn.setAttribute("aria-expanded", String(open));
+    });
+});
+document.addEventListener("click", (e) => {
+    if (!e.target.closest(".nav-menu")) closeMenus();
 });
 document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    document.querySelectorAll("details.nav-menu[open]").forEach((menu) => {
-        menu.removeAttribute("open");
-        menu.querySelector("summary").focus();
-    });
+    const open = document.querySelector(".nav-menu.open");
+    closeMenus();
+    if (open) open.querySelector(".nav-menu-toggle").focus();
 });

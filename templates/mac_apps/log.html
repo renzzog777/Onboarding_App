@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Activity log - Apps Version Control{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / Activity log</p>
+<div class="card">
+    <div class="card-title-row">
+        <h1>Activity log</h1>
+        <a href="{{ url_for('mac_apps.export_log') }}">Export CSV</a>
+    </div>
+    <p class="muted">Every change in Apps Version Control, newest first (last 500; the CSV has all).</p>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>Time (UTC)</th><th>App</th><th>Change</th></tr></thead>
+        <tbody>
+        {% for e in entries %}
+            <tr>
+                <td class="row-actions">{{ e.ts[:16].replace('T', ' ') }}</td>
+                <td>{% if e.app_id %}<a href="{{ url_for('mac_apps.detail', app_id=e.app_id) }}">{{ e.app_name }}</a>{% else %}{{ e.app_name }}{% endif %}</td>
+                <td>{{ e.message }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="3" class="muted">Nothing yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}

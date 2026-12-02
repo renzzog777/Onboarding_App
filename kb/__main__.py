@@ -1,7 +1,8 @@
 """Knowledge base CLI.
 
-  python -m kb worker                     index everything pending (used by the app)
-  python -m kb reindex-all                convert + index every PDF guide
+  python -m kb worker                     index everything pending in both knowledge
+                                          bases, tutorials and IT (used by the app)
+  python -m kb reindex-all                convert + index every tutorials PDF guide
   python -m kb reindex-all --only-missing   ...only guides not indexed yet
   python -m kb reindex-all --force          ...also re-convert edited Markdown
                                             from the PDF, and rebuild the index if
@@ -27,7 +28,7 @@ def cmd_worker(args):
     from kb import worker
 
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    results = worker.run_pending(log=lambda m: print(f"{stamp} {m}", flush=True))
+    results = worker.run_pending(log=lambda m: print(f"{stamp} {m}", flush=True))  # both knowledge bases
     if results:
         print(f"{stamp} kb worker done: {len(results)} guide(s)", flush=True)
 
@@ -56,7 +57,10 @@ def cmd_reindex_all(args):
             queued += 1
     print(f"Queued {queued} guide(s). Converting and embedding (one at a time)...", flush=True)
     t0 = time.time()
-    results = worker.run_pending(log=lambda m: print(m, flush=True))
+    from kb import config
+
+    results = {rid: status for (_, rid), status in
+               worker.run_pending(log=lambda m: print(m, flush=True), cols=(config.TUTORIALS,)).items()}
     counts = {}
     for status in results.values():
         counts[status] = counts.get(status, 0) + 1

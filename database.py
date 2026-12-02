@@ -59,6 +59,60 @@ def init_db():
         )
         """
     )
+    # IT knowledge base documents (IT Workspace chat bot). Kept apart from
+    # `resources` so they never appear on the public Tutorials page.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS it_docs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            file_type TEXT NOT NULL,          -- 'pdf' | 'md'
+            filename TEXT NOT NULL,
+            original_filename TEXT NOT NULL,
+            sha256 TEXT,
+            uploaded_at TEXT NOT NULL
+        )
+        """
+    )
+    # Apps Version Control (IT Workspace): apps managed in Jamf, entered by hand, with
+    # their versions and a log of every change. The log keeps the app's
+    # name so entries survive the app being deleted.
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS mac_apps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            bundle_id TEXT NOT NULL DEFAULT '',
+            vendor TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT '',
+            deployment TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_mac_apps_name ON mac_apps (name COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS mac_app_versions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_id INTEGER NOT NULL REFERENCES mac_apps (id) ON DELETE CASCADE,
+            version TEXT NOT NULL,
+            status TEXT NOT NULL,
+            release_date TEXT NOT NULL DEFAULT '',
+            deployed_date TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_mac_app_versions ON mac_app_versions (app_id, version COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS mac_app_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_id INTEGER REFERENCES mac_apps (id) ON DELETE SET NULL,
+            app_name TEXT NOT NULL,
+            ts TEXT NOT NULL,
+            message TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_mac_app_log_app ON mac_app_log (app_id, ts);
+        """
+    )
     # Lightweight migration for databases created before the thumbnail
     # column existed - CREATE TABLE IF NOT EXISTS above won't add it to an
     # already-existing table, so add it here and ignore the error if it's
@@ -68,6 +122,11 @@ def init_db():
             conn.execute(f"ALTER TABLE resources ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError:
             pass
+    # Apps Version Control: when a deployed version stopped being in use (Update history).
+    try:
+        conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
     # Same lightweight migration pattern for sessions created before the
     # network_type/client_ip columns existed.
     for column in ("network_type", "client_ip", "network_raw_info", "network_result"):
@@ -232,5 +291,49 @@ def replace_resource_file(resource_id, filename, original_filename, sha256, thum
 def delete_resource(resource_id):
     conn = get_conn()
     conn.execute("DELETE FROM resources WHERE id = ?", (resource_id,))
+    conn.commit()
+    conn.close()
+
+
+# --- IT knowledge base documents (PDF or Markdown) ---
+
+
+def add_it_doc(title, file_type, filename, original_filename, sha256):
+    conn = get_conn()
+    cur = conn.execute(
+        """INSERT INTO it_docs (title, file_type, filename, original_filename, sha256, uploaded_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (title, file_type, filename, original_filename, sha256, _now()),
+    )
+    conn.commit()
+    doc_id = cur.lastrowid
+    conn.close()
+    return doc_id
+
+
+def list_it_docs():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM it_docs ORDER BY title COLLATE NOCASE").fetchall()
+    conn.close()
+    return rows
+
+
+def get_it_doc(doc_id):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM it_docs WHERE id = ?", (doc_id,)).fetchone()
+    conn.close()
+    return row
+
+
+def find_it_doc_by_sha256(sha256):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM it_docs WHERE sha256 = ?", (sha256,)).fetchone()
+    conn.close()
+    return row
+
+
+def delete_it_doc(doc_id):
+    conn = get_conn()
+    conn.execute("DELETE FROM it_docs WHERE id = ?", (doc_id,))
     conn.commit()
     conn.close()

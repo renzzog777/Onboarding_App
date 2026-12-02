@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}IT Assistant{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / IT Assistant</p>
+<div class="card assistant" id="assistant">
+    <h1>IT Assistant</h1>
+    <p class="muted">Ask how to solve an issue. Answers come only from the <a href="{{ url_for('it_knowledge.manage') }}">IT knowledge base documents</a>, with links to the document and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
+    {% if not assistant_enabled %}
+        <p class="muted">The chat model is not configured on this server.</p>
+    {% elif assistant_ready %}
+        <div class="assistant-log" id="assistantLog" aria-live="polite"></div>
+        <form class="assistant-form" id="assistantForm" data-endpoint="{{ url_for('it_knowledge.ask') }}">
+            <label for="assistantQuestion" class="visually-hidden">Your question</label>
+            <input type="text" id="assistantQuestion" maxlength="500" autocomplete="off" required
+                   placeholder="e.g. How do I fix VPN error 809?">
+            <button type="submit" id="assistantSend">Ask</button>
+        </form>
+        <button type="button" class="secondary small-btn" id="assistantClear" hidden>New conversation</button>
+    {% elif docs %}
+        <p class="muted" id="itIndexing" data-status="{{ url_for('it_knowledge.status') }}">
+            <span class="waiting-indicator"><span class="spinner"></span>
+            <span id="itIndexingText">Indexing the documents ({{ indexed|length }} of {{ docs|length }} ready)&hellip;</span></span><br>
+            The question box appears here as soon as the first document is ready; this page updates by itself.</p>
+        <script>
+        // Reload once any document is indexed, so the question box appears.
+        (function () {
+            const box = document.getElementById("itIndexing");
+            const text = document.getElementById("itIndexingText");
+            const total = {{ docs|length }};
+            async function poll() {
+                try {
+                    const res = await fetch(box.dataset.status, { headers: { Accept: "application/json" } });
+                    if (res.ok) {
+                        const docs = Object.values(await res.json());
+                        const ready = docs.filter((d) => d.status === "indexed").length;
+                        if (ready > 0) { location.reload(); return; }
+                        text.textContent = "Indexing the documents (" + ready + " of " + total + " ready)...";
+                        if (!docs.some((d) => d.status === "pending" || d.status === "processing")) {
+                            text.textContent = "No document could be indexed. Check Manage IT Knowledge for errors.";
+                            return;
+                        }
+                    }
+                } catch (e) { /* try again */ }
+                setTimeout(poll, 4000);
+            }
+            setTimeout(poll, 4000);
+        })();
+        </script>
+    {% else %}
+        <p class="muted">No documents yet. <a href="{{ url_for('it_knowledge.manage') }}">Upload PDF or Markdown files</a> to get started.</p>
+    {% endif %}
+</div>
+
+{% if docs %}
+<div class="card">
+    <h2>Documents in the knowledge base</h2>
+    <ul class="it-doc-list">
+    {% for d in docs %}
+        <li><a href="{{ url_for('it_knowledge.download', doc_id=d['id']) }}">{{ d['title'] }}</a>
+            <span class="muted hint">{{ 'PDF' if d['file_type'] == 'pdf' else 'Markdown' }}{% if d['id'] not in indexed %} &middot; not indexed yet{% endif %}</span></li>
+    {% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% if assistant_enabled and assistant_ready %}
+<script src="{{ url_for('static', filename='js/tutorials_assistant.js') }}"></script>
+{% endif %}
+{% endblock %}
