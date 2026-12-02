@@ -10,7 +10,7 @@ async function saveTestResult(testType, sessionId, payload) {
     return res.json();
 }
 
-// Admin dropdown: close on outside click or Escape.
+// Top menus (Home, IT Workspace): close on outside click or Escape.
 document.addEventListener("click", (e) => {
     document.querySelectorAll("details.nav-menu[open]").forEach((menu) => {
         if (!menu.contains(e.target)) menu.removeAttribute("open");

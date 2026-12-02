@@ -150,7 +150,7 @@ b, strong { font-weight: 600; }
 .topbar nav { align-items: center; }
 .topbar nav a.active { color: var(--primary); }
 
-/* Admin dropdown: a thin divider sets it apart from the public links. */
+/* Top menus: Home (open workspace) and IT Workspace, split by a thin divider. */
 .nav-divider {
     width: 1px;
     height: 1.25rem;

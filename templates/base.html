@@ -15,11 +15,17 @@
     <header class="topbar">
         <a class="brand" href="{{ url_for('index') }}">SDS IT Tools</a>
         <nav>
-            <a href="{{ url_for('index') }}">Home</a>
-            <a href="{{ url_for('tests_start') }}">Onboarding Tests</a>
-            <a href="{{ url_for('tutorials') }}">Tutorials and Chat Bot</a>
-            <span class="nav-divider" aria-hidden="true"></span>
             {% set on_admin_page = request.path.startswith(('/it', '/admin', '/history', '/automations')) %}
+            <details class="nav-menu">
+                <summary class="{{ 'active' if not on_admin_page }}">Home</summary>
+                <div class="nav-menu-panel">
+                    <a href="{{ url_for('index') }}">Home page</a>
+                    <hr>
+                    <a href="{{ url_for('tests_start') }}">Onboarding Tests</a>
+                    <a href="{{ url_for('tutorials') }}">Tutorials and Chat Bot</a>
+                </div>
+            </details>
+            <span class="nav-divider" aria-hidden="true"></span>
             {% if session.get('is_admin') %}
                 <details class="nav-menu">
                     <summary class="{{ 'active' if on_admin_page }}">IT Workspace</summary>

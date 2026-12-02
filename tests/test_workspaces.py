@@ -46,3 +46,18 @@ def test_login_next_stays_on_site(client, monkeypatch, nxt, expected):
     monkeypatch.setattr(app_module, "ADMIN_PASSWORD", "pw")
     r = client.post("/admin/login", data={"password": "pw", "next": nxt})
     assert r.headers["Location"].endswith(expected) and "evil" not in r.headers["Location"]
+
+
+def test_top_menus_are_two_dropdowns():
+    import re
+    import app as app_module
+    c = app_module.app.test_client()
+    page = c.get("/").data.decode()
+    home = re.search(r'<summary class="active">Home</summary>.*?</div>', page, re.S).group(0)
+    assert all(x in home for x in ('href="/"', 'href="/tests"', 'href="/tutorials"'))
+    assert '<a href="/it" class="">IT Workspace</a>' in page  # logged out: a plain link
+    with c.session_transaction() as s:
+        s["is_admin"] = True
+    page = c.get("/it").data.decode()
+    assert '<summary class="">Home</summary>' in page and '<summary class="active">IT Workspace</summary>' in page
+    assert page.count('class="nav-menu"') == 2
