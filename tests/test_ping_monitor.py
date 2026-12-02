@@ -1,66 +1,30 @@
-"""Ping Monitor inside the IT Workspace: a pass-through to the separate
-Ping Monitor app. A tiny fake Ping Monitor stands in for the real one."""
-import base64
+"""Ping Monitor, merged into SDS IT Tools: the dashboard at /it/ping (IT
+login), reading the history database and live status written by the
+monitor service (pingmon.monitor), whose core logic is tested here with
+fake pings."""
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+import sqlite3
+import time
 
 import pytest
 
 import app as app_module
-import ping_monitor
+from pingmon import common, monitor
 
-PAGE = ('<html><link rel="icon" href="/favicon.ico"><img src="/static/img/logo.svg">'
-        '<script>getJSON("api/status")</script></html>')
-
-
-class FakePing(BaseHTTPRequestHandler):
-    seen = []
-
-    def log_message(self, *a):
-        pass
-
-    def do_GET(self):
-        FakePing.seen.append(self.path)
-        ok = self.headers.get("Authorization") == "Basic " + base64.b64encode(b"it:s3cret").decode()
-        if not ok:
-            self.send_response(401)
-            self.send_header("WWW-Authenticate", 'Basic realm="Ping Monitor"')
-            self.end_headers()
-            return
-        if self.path == "/":
-            body, ctype = PAGE.encode(), "text/html"
-        elif self.path.startswith("/api/status"):
-            body, ctype = b'{"targets": {}}', "application/json"
-        elif self.path.startswith("/api/export"):
-            body, ctype = b"time,ip\n1,2\n", "text/csv"
-        else:
-            self.send_response(404)
-            self.end_headers()
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        if ctype == "text/csv":
-            self.send_header("Content-Disposition", 'attachment; filename="ping_checks.csv"')
-        self.end_headers()
-        self.wfile.write(body)
+TARGETS = {"10.0.0.1": "VPN LA3", "10.0.0.2": "VPN NY"}
 
 
-@pytest.fixture
-def fake_ping(tmp_path, monkeypatch):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), FakePing)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    cfg = tmp_path / "config.json"
-
-    def write(password="s3cret", port=server.server_port):
-        cfg.write_text(json.dumps({"web_host": "0.0.0.0", "web_port": port,
-                                   "web_username": "it", "web_password": password}))
-
-    write()
-    monkeypatch.setattr(ping_monitor, "CONFIG_FILE", str(cfg))
-    FakePing.seen = []
-    yield write
-    server.shutdown()
+@pytest.fixture(autouse=True)
+def clean():
+    os.makedirs(common.DATA_DIR, exist_ok=True)
+    for f in (common.DB_FILE, common.STATUS_RAM_FILE, common.CONFIG_FILE):
+        if os.path.exists(f):
+            os.remove(f)
+    with open(common.CONFIG_FILE, "w") as f:
+        json.dump({"ips_to_monitor": TARGETS, "email_sender": "", "fail_threshold": 2,
+                   "alert_after_seconds": 0, "reference_hosts": []}, f)
+    yield
 
 
 @pytest.fixture
@@ -71,53 +35,81 @@ def it():
     return c
 
 
-@pytest.mark.parametrize("url", ["/it/ping", "/it/ping/view/", "/it/ping/view/api/status"])
-def test_needs_the_it_login(url, fake_ping):
+def seed(now):
+    with sqlite3.connect(common.DB_FILE) as conn:
+        conn.executescript(common.SCHEMA)
+        conn.executemany("INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?)", [
+            (now - 600, "10.0.0.1", 3, 3, 20.0, 1.0),
+            (now - 300, "10.0.0.1", 3, 0, None, None),
+            (now - 300, "10.0.0.2", 3, 3, 40.0, 2.0),
+        ])
+        conn.execute("INSERT INTO outages VALUES (?, ?, ?, ?, ?)", ("10.0.0.1", "VPN LA3", now - 400, now - 200, 1))
+
+
+@pytest.mark.parametrize("url", ["/it/ping", "/it/ping/view/", "/it/ping/view/api/status",
+                                 "/it/ping/view/api/export?type=checks&start=1&end=2"])
+def test_needs_the_it_login(url):
     r = app_module.app.test_client().get(url)
     assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
-    assert FakePing.seen == []
 
 
-def test_page_tile_and_menu(it, fake_ping):
+def test_page_tile_and_menu(it):
     page = it.get("/it/ping").data.decode()
-    assert '<iframe class="ping-frame"' in page and 'src="/it/ping/view/"' in page
-    assert 'class="container container-wide"' in page and "new win.ResizeObserver" in page and 'scrolling="no"' in page
+    assert '<iframe class="ping-frame"' in page and 'src="/it/ping/view/"' in page and 'scrolling="no"' in page
+    assert 'class="container container-wide"' in page and "new win.ResizeObserver" in page
     ws = it.get("/it").data.decode()
     assert 'class="home-menu workspace-grid"' in ws and ws.count('class="home-tile"') == 6
     assert 'class="home-tile" href="/it/ping"' in ws and '<a href="/it/ping">Ping Monitor</a>' in ws
 
 
-def test_dashboard_is_passed_through_with_login(it, fake_ping):
-    r = it.get("/it/ping/view/")
-    html = r.data.decode()
-    assert r.status_code == 200 and 'getJSON("api/status")' in html
-    assert 'src="static/img/logo.svg"' in html and 'href="favicon.ico"' in html
-    assert it.get("/it/ping/view/api/status").get_json() == {"targets": {}}
-
-    r = it.get("/it/ping/view/api/export?type=checks&start=1&end=2")
-    assert r.data == b"time,ip\n1,2\n" and "attachment" in r.headers["Content-Disposition"]
-    assert "/api/export?type=checks&start=1&end=2" in FakePing.seen
+def test_dashboard_and_icons(it):
+    html = it.get("/it/ping/view/").data.decode()
+    assert 'getJSON("api/status")' in html and 'src="/static/ping/logo.svg"' in html
+    assert '"/static/img/' not in html and 'href="/favicon.ico"' not in html
+    for f in ("logo.svg", "favicon.svg", "favicon.ico", "apple-touch-icon.png"):
+        assert it.get(f"/static/ping/{f}").status_code == 200
 
 
-def test_only_dashboard_paths_are_forwarded(it, fake_ping):
-    for path in ("config.json", "api/../config.json", "static/../web.py", "admin", "api/statusx"):
-        assert it.get("/it/ping/view/" + path).status_code == 404
-    assert FakePing.seen == []
+def test_summary_history_and_export(it):
+    now = time.time()
+    seed(now)
+    s = it.get("/it/ping/view/api/summary").get_json()
+    assert s["targets"]["10.0.0.1"]["windows"]["24h"]["availability"] == 50.0
+    assert s["outages"][0]["alias"] == "VPN LA3"
+    h = it.get("/it/ping/view/api/history?ip=10.0.0.2&hours=1").get_json()
+    assert [p["avg_ms"] for p in h["points"]] == [40.0]
+    r = it.get(f"/it/ping/view/api/export?type=checks&sep=;&start={now - 3600}&end={now}")
+    text = r.data.decode("utf-8-sig")
+    assert "attachment" in r.headers["Content-Disposition"] and text.count("\n") == 4
+    assert "VPN LA3;10.0.0.1;FAIL" in text and ";20;" in text
+    assert it.get("/it/ping/view/api/export?type=bad&start=1&end=2").status_code == 400
 
 
-def test_wrong_password_or_ping_down(it, fake_ping):
-    fake_ping(password="old")
-    r = it.get("/it/ping/view/")
-    assert r.status_code == 502 and "refused the login" in r.data.decode()
-    assert "WWW-Authenticate" not in r.headers  # no browser password box
-    assert it.get("/it/ping/view/api/status").status_code == 502
+def test_monitor_detects_outage_writes_status_and_history(monkeypatch):
+    sent = []
+    monkeypatch.setattr(monitor, "notifier", type("N", (), {"send": lambda self, s, b: sent.append(s)})())
+    monitor.config = None
+    monitor.config_mtime = None
+    monitor.ip_states.clear()
+    monitor.recent.clear()
+    monitor.reload_config_if_changed()
+    replies = {"10.0.0.1": 0, "10.0.0.2": 3}
+    monkeypatch.setattr(monitor, "ping_address", lambda ip, count: (ip, 3, replies[ip], 5.0 if replies[ip] else None, 0.5))
 
-    fake_ping(port=1)  # nothing listens there
-    r = it.get("/it/ping/view/")
-    assert r.status_code == 502 and "not responding" in r.data.decode()
+    for _ in range(3):
+        monitor.check_pool()
+    status = json.load(open(common.STATUS_RAM_FILE))
+    assert status["targets"]["10.0.0.1"]["status"] == "DOWN" and status["targets"]["10.0.0.2"]["status"] == "UP"
+    assert sent == ["[NETWORK ALERT] VPN LA3 (10.0.0.1) is DOWN"]
+
+    replies["10.0.0.1"] = 3
+    monitor.check_pool()
+    assert sent[-1] == "[NETWORK ALERT] VPN LA3 (10.0.0.1) has RECOVERED"
+    monitor.flush_history()
+    with sqlite3.connect(common.DB_FILE) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 8
+        assert conn.execute("SELECT alias, alerted FROM outages").fetchall() == [("VPN LA3", 1)]
 
 
-def test_missing_config(it, monkeypatch):
-    monkeypatch.setattr(ping_monitor, "CONFIG_FILE", "/nonexistent/config.json")
-    r = it.get("/it/ping/view/")
-    assert r.status_code == 502 and "settings could not be read" in r.data.decode()
+def test_importing_the_monitor_has_no_side_effects():
+    assert monitor.notifier is None or not isinstance(monitor.notifier, monitor.Notifier)

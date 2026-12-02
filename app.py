@@ -38,7 +38,7 @@ from werkzeug.utils import secure_filename
 import automations
 import chatbot
 import it_knowledge
-import ping_monitor
+import pingmon.web as ping_monitor
 import database as db
 import network_lookup
 import pdf_report

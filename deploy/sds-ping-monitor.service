@@ -1,0 +1,18 @@
+# Ping Monitor engine of SDS IT Tools (pings, alerts, daily summary, history).
+# Install: sudo cp deploy/sds-ping-monitor.service /etc/systemd/system/ &&
+#          sudo systemctl daemon-reload && sudo systemctl enable --now sds-ping-monitor
+# Restart it after deploying changes to pingmon/.
+[Unit]
+Description=SDS IT Tools - Ping Monitor engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/apps/Onboarding_App
+ExecStart=/home/ubuntu/apps/Onboarding_App/venv/bin/python -m pingmon.monitor
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
