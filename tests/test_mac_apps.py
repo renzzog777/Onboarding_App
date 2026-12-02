@@ -100,7 +100,7 @@ def test_deploying_retires_the_previous_version(it):
     with db.get_conn() as conn:
         assert conn.execute("SELECT deployed_date, notes FROM mac_app_versions WHERE id = ?", (v11,)).fetchone()[0]
     entries = log(i)
-    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and "Version 1.0: Deployed → Retired (replaced)" in entries
+    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and any(e.startswith("Version 1.0: Deployed → Retired (replaced on 20") for e in entries)
     assert mac_apps.catalog()[0]["pending"] is None
 
 
@@ -150,3 +150,56 @@ def test_wrong_ids_404(it):
     assert it.get("/it/apps/999").status_code == 404
     add_app(it)
     assert it.post(f"/it/apps/{app_id()}/versions/999", data={"status": "Deployed"}).status_code == 404
+
+
+def vid(version):
+    with db.get_conn() as conn:
+        return conn.execute("SELECT id FROM mac_app_versions WHERE version = ?", (version,)).fetchone()[0]
+
+
+def test_update_history_timeline(it):
+    add_app(it)
+    i = app_id()
+    for version, deployed in (("24.8", "2026-08-14"), ("24.10", "2026-10-01")):
+        it.post(f"/it/apps/{i}/versions", data={"version": version, "status": "Deployed", "deployed_date": deployed})
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.11", "status": "Testing"})
+    it.post(f"/it/apps/{i}/versions/{vid('24.11')}", data={"version": "24.11", "deployed_date": "2026-12-02",
+                                                           "release_date": "", "notes": ""})
+    it.post(f"/it/apps/{i}/versions/{vid('24.11')}", data={"status": "Deployed"})
+
+    with db.get_conn() as conn:
+        vs = conn.execute("SELECT * FROM mac_app_versions WHERE app_id = ?", (i,)).fetchall()
+    h = mac_apps.update_history(vs, today="2026-12-07")
+    assert [(r["version"]["version"], r["version"]["retired_date"], r["days"], r["current"]) for r in h] == [
+        ("24.11", "", 5, True),
+        ("24.10", "2026-12-02", 62, False),
+        ("24.8", "2026-10-01", 48, False),
+    ]
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "Update history" in page and "<td>2026-10-01</td>" in page and "48 days" in page
+    assert 'name="retired_date" value="2026-12-02"' in page  # editable on retired versions
+    ver = it.get("/it/apps/export/versions.csv").data.decode("utf-8-sig").splitlines()
+    assert "Replaced on" in ver[0] and "Microsoft Teams,24.10,Retired,,2026-10-01,2026-12-02," in ver[2]
+
+
+def test_replaced_date_rules(it):
+    add_app(it, first_version="1.0")
+    i = app_id()
+    v = vid("1.0")
+    # taken out of use by hand: replaced today; back to Deployed: date cleared
+    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "On hold"})
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT retired_date FROM mac_app_versions WHERE id = ?", (v,)).fetchone()[0] == mac_apps._today()
+    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "Deployed"})
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT retired_date FROM mac_app_versions WHERE id = ?", (v,)).fetchone()[0] == ""
+    # a replaced date before the deployed date is refused
+    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "Retired"})
+    r = it.post(f"/it/apps/{i}/versions/{v}", data={"version": "1.0", "deployed_date": "2026-12-01",
+                                                    "retired_date": "2026-11-01", "release_date": "", "notes": ""})
+    assert r.status_code == 400 and "be before the deployed date" in r.data.decode()
+    # never deployed: not in the timeline
+    it.post(f"/it/apps/{i}/versions", data={"version": "2.0", "status": "On hold"})
+    with db.get_conn() as conn:
+        vs = conn.execute("SELECT * FROM mac_app_versions WHERE app_id = ?", (i,)).fetchall()
+    assert [r["version"]["version"] for r in mac_apps.update_history(vs)] == ["1.0"]

@@ -68,6 +68,7 @@
                             <label>Version <input type="text" name="version" value="{{ v.version }}" required maxlength="100"></label>
                             <label>Release date <input type="date" name="release_date" value="{{ v.release_date }}"></label>
                             <label>Deployed on <input type="date" name="deployed_date" value="{{ v.deployed_date }}"></label>
+                            {% if v.status != 'Deployed' %}<label>Replaced on <input type="date" name="retired_date" value="{{ v.retired_date }}"></label>{% endif %}
                             <label>Notes <textarea name="notes" rows="3" maxlength="2000">{{ v.notes }}</textarea></label>
                             <button type="submit" class="small-btn">Save</button>
                         </form>
@@ -84,6 +85,30 @@
         </tbody>
     </table>
     </div>
+</div>
+
+<div class="card">
+    <h2>Update history</h2>
+    <p class="muted hint">Each version that was rolled out: when it was deployed, when it was replaced and how long it was in use. Dates come from the versions above; use Edit to correct old ones.</p>
+    {% if history %}
+    <div class="table-scroll">
+    <table class="history-table update-history">
+        <thead><tr><th>Version</th><th>Deployed</th><th>Replaced</th><th>In use</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+            <tr class="{{ 'current' if h.current }}">
+                <td><b>{{ h.version.version }}</b>{% if h.version.status == 'On hold' %} {{ pill('On hold') }}{% endif %}</td>
+                <td>{{ h.version.deployed_date }}</td>
+                <td>{% if h.current %}<span class="status-pill v-Deployed">Current</span>{% else %}{{ h.version.retired_date or '—' }}{% endif %}</td>
+                <td>{{ h.days }} day{{ '' if h.days == 1 else 's' }}{% if h.current %} <span class="muted">so far</span>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">No version has been deployed yet. Versions appear here once they are marked Deployed.</p>
+    {% endif %}
 </div>
 
 <details class="card add-card" {{ 'open' if open_form == 'app' }}>

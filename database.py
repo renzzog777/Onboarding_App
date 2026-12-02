@@ -122,6 +122,11 @@ def init_db():
             conn.execute(f"ALTER TABLE resources ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError:
             pass
+    # Mac Apps: when a deployed version stopped being in use (Update history).
+    try:
+        conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
     # Same lightweight migration pattern for sessions created before the
     # network_type/client_ip columns existed.
     for column in ("network_type", "client_ip", "network_raw_info", "network_result"):
