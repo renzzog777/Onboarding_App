@@ -4,7 +4,7 @@
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Ping Monitor</p>
 <iframe class="ping-frame" id="ping-frame" src="{{ url_for('ping_monitor.view') }}"
-        title="Ping Monitor dashboard"></iframe>
+        title="Ping Monitor dashboard" scrolling="no"></iframe>
 <script>
 // Same-origin frame: keep it as tall as the dashboard, so the whole page
 // scrolls as one. The dashboard fills in its tables and charts after it
@@ -17,9 +17,12 @@
         let doc;
         try { doc = frame.contentDocument; } catch (e) { return; }
         if (!doc || !doc.body) return;
+        // Only the page scrolls: the frame never shows its own scroll bar.
+        doc.documentElement.style.overflow = "hidden";
         const h = Math.ceil(Math.max(doc.documentElement.getBoundingClientRect().height,
-                                     doc.body.getBoundingClientRect().height));
-        if (h > 0 && Math.abs(frame.offsetHeight - h) > 2) frame.style.height = h + "px";
+                                     doc.body.getBoundingClientRect().height,
+                                     doc.body.scrollHeight));
+        if (h > 0 && frame.clientHeight !== h) frame.style.height = h + "px";
     }
     frame.addEventListener("load", function () {
         fit();

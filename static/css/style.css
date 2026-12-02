@@ -898,8 +898,9 @@ textarea.markdown-editor {
     display: block;
     width: 100%;
     height: calc(100vh - 12rem);
-    min-height: 30rem;
     border: 1px solid var(--border);
+    box-sizing: content-box;  /* the set height is all dashboard; the border sits outside it */
+    overflow: hidden;
     border-radius: var(--radius-lg);
     background: var(--bg);
 }
