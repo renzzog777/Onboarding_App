@@ -16,32 +16,30 @@
         <a class="brand" href="{{ url_for('index') }}">SDS IT Tools</a>
         <nav>
             {% set on_admin_page = request.path.startswith(('/it', '/admin', '/history', '/automations')) %}
-            <details class="nav-menu">
-                <summary class="{{ 'active' if not on_admin_page }}">Home</summary>
+            <div class="nav-menu">
+                <a class="nav-menu-title {{ 'active' if not on_admin_page }}" href="{{ url_for('index') }}">Home</a>
+                <button type="button" class="nav-menu-toggle" aria-expanded="false" aria-label="Show the Home menu"></button>
                 <div class="nav-menu-panel">
-                    <a href="{{ url_for('index') }}">Home page</a>
-                    <hr>
                     <a href="{{ url_for('tests_start') }}">Onboarding Tests</a>
                     <a href="{{ url_for('tutorials') }}">Tutorials and Chat Bot</a>
                 </div>
-            </details>
+            </div>
             <span class="nav-divider" aria-hidden="true"></span>
             {% if session.get('is_admin') %}
-                <details class="nav-menu">
-                    <summary class="{{ 'active' if on_admin_page }}">IT Workspace</summary>
+                <div class="nav-menu">
+                    <a class="nav-menu-title {{ 'active' if on_admin_page }}" href="{{ url_for('it_workspace') }}">IT Workspace</a>
+                    <button type="button" class="nav-menu-toggle" aria-expanded="false" aria-label="Show the IT Workspace menu"></button>
                     <div class="nav-menu-panel">
-                        <a href="{{ url_for('it_workspace') }}">IT Workspace home</a>
-                        <hr>
                         <a href="{{ url_for('it_knowledge.chat') }}">IT Chat Bot</a>
                         <a href="{{ url_for('it_knowledge.manage') }}">Manage IT Knowledge</a>
                         <a href="{{ url_for('history') }}">History</a>
-                        <a href="{{ url_for('admin_resources') }}">Manage Tutorials</a>
+                        <a href="{{ url_for('admin_resources') }}">Manage Advisors Knowledge</a>
                         <a href="{{ url_for('automations.index') }}">Automations</a>
                         <a href="{{ url_for('ping_monitor.index') }}">Ping Monitor</a>
                         <hr>
                         <a href="{{ url_for('admin_logout') }}">Log Out</a>
                     </div>
-                </details>
+                </div>
             {% else %}
                 <a href="{{ url_for('it_workspace') }}" class="{{ 'active' if on_admin_page }}">IT Workspace</a>
             {% endif %}

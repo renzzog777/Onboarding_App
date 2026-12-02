@@ -156,40 +156,43 @@ b, strong { font-weight: 600; }
     height: 1.25rem;
     background: var(--border);
 }
-.nav-menu { position: relative; }
-.nav-menu summary {
-    list-style: none;
-    cursor: pointer;
+.nav-menu { position: relative; display: flex; align-items: center; }
+.topbar nav .nav-menu-title { color: var(--muted); }
+.topbar nav .nav-menu-title.active,
+.nav-menu.open .nav-menu-title { color: var(--primary); }
+.nav-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: var(--tap-target);
+    margin-left: var(--space-1);
+    padding: 0;
+    background: none;
+    border: 0;
     color: var(--muted);
-    font-size: 0.9375rem;
-    font-weight: 500;
-    line-height: var(--tap-target);
-    transition: color var(--dur-fast) ease;
-    user-select: none;
+    cursor: pointer;
 }
-.nav-menu summary::-webkit-details-marker { display: none; }
-.nav-menu summary::after {
+.nav-menu-toggle::after {
     content: "";
-    display: inline-block;
-    margin-left: var(--space-2);
     width: 0.4em;
     height: 0.4em;
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
-    transform: translateY(-0.2em) rotate(45deg);
+    transform: translateY(-0.15em) rotate(45deg);
     transition: transform var(--dur-fast) var(--ease-out);
 }
-.nav-menu[open] summary::after { transform: translateY(0.05em) rotate(-135deg); }
-.nav-menu summary.active,
-.nav-menu[open] summary { color: var(--primary); }
-.nav-menu summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.nav-menu.open .nav-menu-toggle { color: var(--primary); }
+.nav-menu.open .nav-menu-toggle::after { transform: translateY(0.1em) rotate(-135deg); }
+.nav-menu-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.nav-menu-panel { display: none; }
+.nav-menu.open .nav-menu-panel { display: flex; }
 .nav-menu-panel {
     position: absolute;
     right: 0;
-    top: calc(100% + var(--space-1));
+    top: 100%;
     z-index: 50;
     min-width: 12rem;
-    display: flex;
     flex-direction: column;
     padding: var(--space-1);
     background: var(--card-raised);
@@ -445,7 +448,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Hover only where a real pointer can hover (touch fires hover on tap). */
 @media (hover: hover) and (pointer: fine) {
     .topbar nav a:hover { color: var(--primary); }
-    .nav-menu summary:hover { color: var(--primary); }
+    .topbar nav .nav-menu-title:hover { color: var(--primary); }
+    /* Hover opens the menu on desktop; the panel touches the bar so the pointer can reach it. */
+    .nav-menu:hover .nav-menu-panel { display: flex; }
+    .nav-menu:hover .nav-menu-toggle { color: var(--primary); }
     .topbar nav .nav-menu-panel a:hover { background: var(--card-hover); color: var(--text); }
     button:hover:not(:disabled), .btn:hover { background: var(--primary-dark); }
     button.secondary:hover:not(:disabled), .btn.secondary:hover { background: var(--card-hover); }

@@ -34,7 +34,7 @@ def test_login_opens_it_workspace(client, monkeypatch):
     page = client.get("/it").data.decode()
     for tile in ("/history", "/admin/resources", "/automations/"):
         assert f'class="home-tile" href="{tile}"' in page
-    assert "IT Workspace home" in page and "Log Out" in page
+    assert "IT Workspace home" not in page and "Log Out" in page and "Manage Advisors Knowledge" in page
 
 
 @pytest.mark.parametrize("nxt, expected", [
@@ -53,11 +53,16 @@ def test_top_menus_are_two_dropdowns():
     import app as app_module
     c = app_module.app.test_client()
     page = c.get("/").data.decode()
-    home = re.search(r'<summary class="active">Home</summary>.*?</div>', page, re.S).group(0)
-    assert all(x in home for x in ('href="/"', 'href="/tests"', 'href="/tutorials"'))
+    assert '<a class="nav-menu-title active" href="/">Home</a>' in page  # the title is the link
+    home = re.search(r'Show the Home menu.*?</div>', page, re.S).group(0)
+    assert 'href="/tests"' in home and 'href="/tutorials"' in home
+    assert "Home page" not in page and 'href="/"' not in home
     assert '<a href="/it" class="">IT Workspace</a>' in page  # logged out: a plain link
     with c.session_transaction() as s:
         s["is_admin"] = True
     page = c.get("/it").data.decode()
-    assert '<summary class="">Home</summary>' in page and '<summary class="active">IT Workspace</summary>' in page
+    assert '<a class="nav-menu-title " href="/">Home</a>' in page
+    assert '<a class="nav-menu-title active" href="/it">IT Workspace</a>' in page
+    it_menu = re.search(r'Show the IT Workspace menu.*?</div>', page, re.S).group(0)
+    assert 'href="/it"' not in it_menu and "Manage Advisors Knowledge" in it_menu
     assert page.count('class="nav-menu"') == 2

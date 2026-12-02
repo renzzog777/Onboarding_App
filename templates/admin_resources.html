@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Manage Tutorials{% endblock %}
+{% block title %}Manage Advisors Knowledge{% endblock %}
 {% macro kb_pill(doc) -%}
     {%- if not doc -%}
         <span class="status-pill kb-none" title="Not in the assistant's knowledge base yet">Not indexed</span>
@@ -16,9 +16,9 @@
     {%- endif -%}
 {%- endmacro %}
 {% block content %}
-<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Manage Tutorials</p>
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Manage Advisors Knowledge</p>
 <div class="card">
-    <h1>Manage tutorials</h1>
+    <h1>Manage Advisors Knowledge</h1>
     <p class="muted">Upload macOS setup PDFs for advisors to download from the public Tutorials and Chat Bot page.</p>
 
     <form method="POST" action="{{ url_for('upload_resource') }}" enctype="multipart/form-data">

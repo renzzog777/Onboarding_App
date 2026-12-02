@@ -58,7 +58,7 @@ ALLOWED_EXTENSIONS = {
     "pdf": {"pdf"},
 }
 
-# The admin password gates the IT Workspace (History, Manage Tutorials,
+# The admin password gates the IT Workspace (History, Manage Advisors Knowledge,
 # Automations). Set it via the
 # ADMIN_PASSWORD environment variable in production (see deploy/README.md
 # and deploy/peripheral-test.service) - the fallback below is only for
@@ -444,7 +444,7 @@ def admin_login():
 @admin_required
 def it_workspace():
     """IT department workspace: IT Chat Bot, Manage IT Knowledge, History,
-    Manage Tutorials, Automations.
+    Manage Advisors Knowledge, Automations.
     Same password and session as the former Admin pages."""
     return render_template("it_workspace.html")
 
@@ -675,7 +675,7 @@ def edit_markdown(resource_id):
 @app.route("/admin/resources/kb-status")
 @admin_required
 def kb_status():
-    """Polled by the Manage Tutorials page while guides are being indexed."""
+    """Polled by the Manage Advisors Knowledge page while guides are being indexed."""
     return jsonify(
         {
             str(rid): {"status": d["status"], "chunks": d["chunks"], "error": d["error"]}
