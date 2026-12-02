@@ -26,7 +26,7 @@ MAX_MARKDOWN_BYTES = 1_000_000  # editor limit
 # Two separate knowledge bases, each with its own database, Markdown folder
 # and uploaded files - nothing is shared, so neither chat bot can ever
 # answer from the other one's documents:
-#   tutorials  the advisors' assistant (Tutorials and Chat Bot page)
+#   tutorials  the advisors' assistant (Chat Bot page)
 #   it         the IT department's chat bot (IT Workspace)
 TUTORIALS, IT = "tutorials", "it"
 COLLECTIONS = (TUTORIALS, IT)
