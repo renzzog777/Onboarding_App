@@ -31,7 +31,7 @@
     <tbody>
     {% for p in steps %}
         <tr>
-            <td>{% if p.action == 'new' %}<span class="status-pill v-Approved">New</span>{% elif p.action == 'update' %}<span class="status-pill v-Testing">Update</span>{% else %}<span class="status-pill v-Retired">No change</span>{% endif %}</td>
+            <td>{% if p.action == 'new' %}<span class="status-pill v-Approved">New</span>{% elif p.action == 'update' %}<span class="status-pill v-Testing">Update</span>{% else %}<span class="status-pill v-Deprecated">No change</span>{% endif %}</td>
             <td><b>{{ p.name }}</b><br><span class="muted hint">row{{ '' if p.app.rows|length == 1 else 's' }} {{ p.app.rows|join(', ') }}</span></td>
             <td>
                 {% if p.action == 'new' %}

@@ -1,5 +1,5 @@
 """Apps Version Control: a hand-kept catalog of the apps managed in Jamf, their
-versions (Testing -> Approved -> Deployed, On hold, Retired) and a log
+versions (Testing -> Approved -> Deployed, On hold, Deprecated) and a log
 of every change."""
 import pytest
 
@@ -97,11 +97,11 @@ def test_deploying_retires_the_previous_version(it):
     with db.get_conn() as conn:
         v11 = conn.execute("SELECT id FROM mac_app_versions WHERE version = '1.1'").fetchone()[0]
     it.post(f"/it/apps/{i}/versions/{v11}", data={"status": "Deployed"})
-    assert versions(i) == {"1.0": "Retired", "1.1": "Deployed"}
+    assert versions(i) == {"1.0": "Deprecated", "1.1": "Deployed"}
     with db.get_conn() as conn:
         assert conn.execute("SELECT deployed_date, notes FROM mac_app_versions WHERE id = ?", (v11,)).fetchone()[0]
     entries = log(i)
-    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and any(e.startswith("Version 1.0: Deployed → Retired (replaced on 20") for e in entries)
+    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and any(e.startswith("Version 1.0: Deployed → Deprecated (replaced on 20") for e in entries)
     assert mac_apps.catalog()[0]["pending"] is None
 
 
@@ -180,7 +180,7 @@ def test_update_history_timeline(it):
     assert "Update history" in page and "<td>2026-10-01</td>" in page and "48 days" in page
     assert 'name="retired_date" value="2026-12-02"' in page  # editable on retired versions
     ver = it.get("/it/apps/export/versions.csv").data.decode("utf-8-sig").splitlines()
-    assert "Replaced on" in ver[0] and "Microsoft Teams,24.10,Retired,,2026-10-01,2026-12-02," in ver[2]
+    assert "Replaced on" in ver[0] and "Microsoft Teams,24.10,Deprecated,,2026-10-01,2026-12-02," in ver[2]
 
 
 def test_replaced_date_rules(it):
@@ -195,7 +195,7 @@ def test_replaced_date_rules(it):
     with db.get_conn() as conn:
         assert conn.execute("SELECT retired_date FROM mac_app_versions WHERE id = ?", (v,)).fetchone()[0] == ""
     # a replaced date before the deployed date is refused
-    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "Retired"})
+    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "Deprecated"})
     r = it.post(f"/it/apps/{i}/versions/{v}", data={"version": "1.0", "deployed_date": "2026-12-01",
                                                     "retired_date": "2026-11-01", "release_date": "", "notes": ""})
     assert r.status_code == 400 and "be before the deployed date" in r.data.decode()
@@ -264,9 +264,9 @@ def test_deploying_an_older_version_keeps_the_current_one(it):
     # an old version added for the record: it goes into the history, 24.10 stays deployed
     r = it.post(f"/it/apps/{i}/versions", data={"version": "24.8", "status": "Deployed",
                                                 "deployed_date": "2026-03-14"}, follow_redirects=True)
-    assert "kept in the history as Retired (replaced on 2026-10-01)" in r.data.decode()
-    assert dates(i) == {"24.1": ("Retired", "2026-01-10", "2026-03-14"),
-                        "24.8": ("Retired", "2026-03-14", "2026-10-01"),
+    assert "kept in the history as Deprecated (replaced on 2026-10-01)" in r.data.decode()
+    assert dates(i) == {"24.1": ("Deprecated", "2026-01-10", "2026-03-14"),
+                        "24.8": ("Deprecated", "2026-03-14", "2026-10-01"),
                         "24.10": ("Deployed", "2026-10-01", "")}
     # same when an existing version with an older deployed date is switched to Deployed
     it.post(f"/it/apps/{i}/versions", data={"version": "24.5", "status": "Testing"})
@@ -275,9 +275,18 @@ def test_deploying_an_older_version_keeps_the_current_one(it):
     it.post(f"/it/apps/{i}/versions/{vid('24.5')}", data={"status": "Deployed"})
     d = dates(i)
     assert d["24.10"] == ("Deployed", "2026-10-01", "")
-    assert d["24.5"] == ("Retired", "2026-02-01", "2026-03-14") and d["24.1"][2] == "2026-02-01"
+    assert d["24.5"] == ("Deprecated", "2026-02-01", "2026-03-14") and d["24.1"][2] == "2026-02-01"
     assert any("before the current version 24.10" in m for m in log(i))
     # a genuinely newer deployment still replaces the current one
     it.post(f"/it/apps/{i}/versions", data={"version": "24.11", "status": "Deployed", "deployed_date": "2026-12-01"})
-    assert dates(i)["24.10"] == ("Retired", "2026-10-01", "2026-12-01")
+    assert dates(i)["24.10"] == ("Deprecated", "2026-10-01", "2026-12-01")
     assert dates(i)["24.11"][0] == "Deployed"
+
+
+def test_old_retired_status_becomes_deprecated(it):
+    add_app(it, first_version="1.0")
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mac_app_versions SET status = 'Retired'")
+    db.init_db()
+    assert versions(app_id()) == {"1.0": "Deprecated"}
+    assert "Retired" not in it.get(f"/it/apps/{app_id()}").data.decode()

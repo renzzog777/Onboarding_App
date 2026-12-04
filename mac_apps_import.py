@@ -48,7 +48,7 @@ STATUS_WORDS = {
     "Testing": ["testing", "test", "pilot", "beta", "uat", "qa"],
     "Approved": ["approved", "ready"],
     "On hold": ["on hold", "hold", "paused", "blocked"],
-    "Retired": ["retired", "old", "deprecated", "removed", "replaced", "previous"],
+    "Deprecated": ["deprecated", "retired", "old", "removed", "replaced", "previous"],
 }
 
 
@@ -244,12 +244,12 @@ def plan(rows):
 
 
 def _fill_replaced_dates(conn, app_id, imported):
-    """Imported Retired versions with a deployed date but no replaced date were
+    """Imported Deprecated versions with a deployed date but no replaced date were
     replaced when the next version (by deployed date) was rolled out."""
     deployed = sorted((v["deployed_date"], v["id"]) for v in conn.execute(
         "SELECT id, deployed_date FROM mac_app_versions WHERE app_id = ? AND deployed_date != ''", (app_id,)))
     for v in conn.execute("SELECT id, version, deployed_date FROM mac_app_versions WHERE app_id = ? "
-                          "AND status = 'Retired' AND deployed_date != '' AND retired_date = ''", (app_id,)).fetchall():
+                          "AND status = 'Deprecated' AND deployed_date != '' AND retired_date = ''", (app_id,)).fetchall():
         if v["version"].lower() not in imported:
             continue
         later = [d for d, i in deployed if d > v["deployed_date"] and i != v["id"]]

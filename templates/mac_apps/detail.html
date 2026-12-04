@@ -38,7 +38,7 @@
             <label>Notes
                 <textarea name="notes" rows="2" maxlength="2000" placeholder="What changed, test results, Jamf package name...">{{ request.form.get('notes', '') if open_form == 'version' else '' }}</textarea>
             </label>
-            <p class="muted hint">Marking a version Deployed retires the version deployed before it.</p>
+            <p class="muted hint">Marking a version Deployed makes the version deployed before it Deprecated (an older one you add goes into the history as Deprecated).</p>
             <button type="submit">Add version</button>
         </form>
     </details>

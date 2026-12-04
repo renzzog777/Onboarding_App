@@ -127,6 +127,8 @@ def init_db():
         conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:
         pass
+    # Apps Version Control: the "Retired" status was renamed "Deprecated" (2026-12-04).
+    conn.execute("UPDATE mac_app_versions SET status = 'Deprecated' WHERE status = 'Retired'")
     # Same lightweight migration pattern for sessions created before the
     # network_type/client_ip columns existed.
     for column in ("network_type", "client_ip", "network_raw_info", "network_result"):

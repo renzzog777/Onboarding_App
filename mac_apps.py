@@ -11,7 +11,7 @@ no Jamf API connection).
   /it/apps/import          Excel import: upload, preview, confirm (mac_apps_import.py)
 
 Version statuses: Testing -> Approved -> Deployed, plus On hold and
-Retired. An app has at most one Deployed version: deploying a new one
+Deprecated. An app has at most one Deployed version: deploying a new one
 retires the previous one and stamps its "replaced on" date, which gives
 each app an update history (deployed -> replaced, days in use). Every
 change is written to the activity log.
@@ -32,7 +32,7 @@ import mac_apps_import
 from auth import admin_required
 from automations.workbook import ALLOWED_EXTENSIONS as WORKBOOK_EXTENSIONS, WorkbookError
 
-STATUSES = ["Testing", "Approved", "Deployed", "On hold", "Retired"]
+STATUSES = ["Testing", "Approved", "Deployed", "On hold", "Deprecated"]
 IN_PROGRESS = ("Testing", "Approved", "On hold")
 DEPLOYMENTS = [
     "Jamf policy",
@@ -122,15 +122,15 @@ def _retire_other_deployed(conn, app, keep_version_id, on_date):
 
     Called after version `keep_version_id` was marked Deployed on `on_date`.
     If it is the newest deployment, the previously deployed version becomes
-    Retired, replaced on `on_date`. If it was deployed BEFORE the current one
+    Deprecated, replaced on `on_date`. If it was deployed BEFORE the current one
     (an old version being recorded for the history), it is the one that goes
-    to Retired instead, replaced on the date the next version was deployed,
+    to Deprecated instead, replaced on the date the next version was deployed,
     and the version it took over from gets its replaced date moved to
     `on_date`. Returns the replaced date when `keep_version_id` itself was
     retired, else None."""
     rows = conn.execute(
         "SELECT id, version, status, deployed_date, retired_date FROM mac_app_versions "
-        "WHERE app_id = ? AND deployed_date != '' AND status IN ('Deployed', 'Retired')",
+        "WHERE app_id = ? AND deployed_date != '' AND status IN ('Deployed', 'Deprecated')",
         (app["id"],)).fetchall()
     deployed = [r for r in rows if r["status"] == "Deployed"]
     if len(deployed) < 2:
@@ -142,16 +142,16 @@ def _retire_other_deployed(conn, app, keep_version_id, on_date):
             continue
         later = [r["deployed_date"] for r in rows if r["id"] != old["id"] and r["deployed_date"] > old["deployed_date"]]
         replaced = min(later) if later else newest["deployed_date"]
-        conn.execute("UPDATE mac_app_versions SET status = 'Retired', retired_date = ?, updated_at = ? WHERE id = ?",
+        conn.execute("UPDATE mac_app_versions SET status = 'Deprecated', retired_date = ?, updated_at = ? WHERE id = ?",
                      (replaced, db._now(), old["id"]))
         if old["id"] == keep_version_id:
             result = replaced
             _log(conn, app["id"], app["name"],
                  f"Version {old['version']}: deployed {old['deployed_date']}, before the current version "
-                 f"{newest['version']}, so recorded as Retired (replaced on {replaced})")
+                 f"{newest['version']}, so recorded as Deprecated (replaced on {replaced})")
             # the version that was in use when this one came out now ends on its deployed date
             for prev in rows:
-                if (prev["status"] == "Retired" and prev["id"] != old["id"]
+                if (prev["status"] == "Deprecated" and prev["id"] != old["id"]
                         and prev["deployed_date"] < old["deployed_date"] < (prev["retired_date"] or "9999")):
                     conn.execute("UPDATE mac_app_versions SET retired_date = ?, updated_at = ? WHERE id = ?",
                                  (old["deployed_date"], db._now(), prev["id"]))
@@ -160,7 +160,7 @@ def _retire_other_deployed(conn, app, keep_version_id, on_date):
                          f"{old['deployed_date']} (replaced by {old['version']})")
         else:
             _log(conn, app["id"], app["name"],
-                 f"Version {old['version']}: Deployed → Retired (replaced on {replaced})")
+                 f"Version {old['version']}: Deployed → Deprecated (replaced on {replaced})")
     return result
 
 
@@ -187,7 +187,7 @@ def update_history(versions, today=None):
     today = today or _today()
     rows = []
     for v in versions:
-        if not v["deployed_date"] or v["status"] not in ("Deployed", "Retired", "On hold"):
+        if not v["deployed_date"] or v["status"] not in ("Deployed", "Deprecated", "On hold"):
             continue
         if v["status"] == "On hold" and not v["retired_date"]:
             continue  # put on hold before it was ever rolled out
@@ -453,7 +453,7 @@ def _older_note(data, replaced_on):
     if not replaced_on:
         return ""
     return (f" It was deployed on {data['deployed_date']}, before the current version, so it is kept in the "
-            f"history as Retired (replaced on {replaced_on}).")
+            f"history as Deprecated (replaced on {replaced_on}).")
 
 
 @bp.post("/<int:app_id>/versions/<int:version_id>/delete")

@@ -42,7 +42,7 @@ def xlsx(rows, title_rows=()):
 
 SHEET = xlsx([
     ["Application", "Publisher", "Current version", "Deployed via", "Status", "Deployed on", "Comments"],
-    ["Google Chrome", "Google", "130.0", "Patch Management", "Retired", datetime(2026, 10, 1), "auto-update"],
+    ["Google Chrome", "Google", "130.0", "Patch Management", "Deprecated", datetime(2026, 10, 1), "auto-update"],
     ["Google Chrome", "", "131.0.6778", "", "Production", "15/11/2026", ""],
     ["Zoom", "Zoom", 6.2, "self-service", "pilot", "03/04/2026", ""],
     [None, None, None, None, None, None, None],
@@ -86,7 +86,7 @@ def test_preview_saves_nothing_then_import(it):
     r = it.post(f"/it/apps/import/{token_of(page)}")
     assert r.status_code == 302
     assert versions("Google Chrome") == {
-        "130.0": ("Retired", "2026-10-01", "2026-11-15"),       # history built from the rows
+        "130.0": ("Deprecated", "2026-10-01", "2026-11-15"),       # history built from the rows
         "131.0.6778": ("Deployed", "2026-11-15", ""),
     }
     assert versions("Zoom") == {"6.2": ("Testing", "", "")}
@@ -116,7 +116,7 @@ def test_existing_apps_are_updated_never_erased(it):
     assert (z["name"], z["vendor"], z["category"], z["deployment"], z["notes"]) == \
         ("Zoom", "Zoom Video", "Communication", "Jamf policy", "keep me")
     v = versions("Zoom")
-    assert v["6.3"][0] == "Deployed" and v["6.1"][0] == "Retired"
+    assert v["6.3"][0] == "Deployed" and v["6.1"][0] == "Deprecated"
 
     page = preview(it, data).data.decode()
     assert "Everything in this file is already in Apps Version Control" in page
