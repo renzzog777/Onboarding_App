@@ -76,7 +76,7 @@
                 {% for s in lane.segs %}{% set e = s.r %}
                 <span class="rel-seg {{ 'current' if e.current else ('carried' if s.carried else 'new') }}"
                       style="left: {{ s.left }}%; width: {{ s.width }}%"
-                      data-tip="{{ lane.app.name }} {{ e.version }}&#10;Deployed {{ e.deployed }}{% if e.previous %} (replaced {{ e.previous }}){% endif %}&#10;{% if e.current %}Still in use, {{ e.days }} day{{ '' if e.days == 1 else 's' }} so far{% else %}Replaced {{ e.replaced_on or '—' }}, in use {{ e.days }} day{{ '' if e.days == 1 else 's' }}{% endif %}">{{ e.version }}</span>
+                      data-tip="{{ lane.app.name }} {{ e.version }}&#10;Deployed {{ e.deployed }}{% if e.deployed_by %} by {{ e.deployed_by }}{% endif %}{% if e.previous %} (replaced {{ e.previous }}){% endif %}&#10;{% if e.current %}Still in use, {{ e.days }} day{{ '' if e.days == 1 else 's' }} so far{% else %}Replaced {{ e.replaced_on or '—' }}, in use {{ e.days }} day{{ '' if e.days == 1 else 's' }}{% endif %}">{{ e.version }}</span>
                 {% endfor %}
             </div>
         </div>
@@ -87,24 +87,24 @@
 <div class="card">
     <div class="card-title-row">
         <h2>Deployments in {{ r.year }}</h2>
-        <input type="search" id="rel-search" placeholder="Filter by app or version" aria-label="Filter deployments" class="rel-search">
+        <input type="search" id="rel-search" placeholder="Filter by app, version or person" aria-label="Filter deployments" class="rel-search">
     </div>
     <div class="table-scroll">
     <table class="history-table rel-table">
-        <thead><tr><th>Deployed on</th><th>App</th><th>Version</th><th>Replaced</th><th>In use</th><th>Notes</th></tr></thead>
+        <thead><tr><th>Deployed on</th><th>App</th><th>Version</th><th>Replaced</th><th>In use</th><th>Deployed by</th></tr></thead>
         {% set ns = namespace(month='') %}
         <tbody>
         {% for e in r.entries %}
             {% if e.deployed[5:7] != ns.month %}{% set ns.month = e.deployed[5:7] %}
             <tr class="rel-month-row"><th colspan="6">{{ months[e.deployed[5:7]|int - 1] }} {{ r.year }}</th></tr>
             {% endif %}
-            <tr data-search="{{ [e.app.name, e.app.vendor, e.version, e.previous]|join(' ')|lower }}" class="{{ 'current' if e.current }}">
+            <tr data-search="{{ [e.app.name, e.app.vendor, e.version, e.previous, e.deployed_by]|join(' ')|lower }}" class="{{ 'current' if e.current }}">
                 <td>{{ e.deployed }}</td>
                 <td><a href="{{ url_for('mac_apps.detail', app_id=e.app.id) }}">{{ e.app.name }}</a></td>
                 <td><b>{{ e.version }}</b>{% if e.current %} <span class="status-pill v-Deployed">Current</span>{% endif %}</td>
                 <td>{% if e.previous %}{{ e.previous }}{% else %}<span class="muted">first recorded</span>{% endif %}</td>
                 <td>{{ e.days }} day{{ '' if e.days == 1 else 's' }}{% if e.current %} <span class="muted">so far</span>{% endif %}</td>
-                <td class="mac-note-cell">{{ e.notes }}</td>
+                <td>{{ e.deployed_by }}</td>
             </tr>
         {% endfor %}
         </tbody>

@@ -20,7 +20,7 @@
     <div class="table-scroll">
     <table class="history-table">
         <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
-        <tbody><tr><td>Microsoft Teams</td><td>Microsoft</td><td>com.microsoft.teams2</td><td>Communication</td><td>Jamf App Installers</td><td>24295.605</td><td>Deployed</td><td>2026-11-03</td><td></td><td></td></tr></tbody>
+        <tbody><tr><td>Microsoft Teams</td><td>Microsoft</td><td>com.microsoft.teams2</td><td>Communication</td><td>Jamf App Installers</td><td>24295.605</td><td>Deployed</td><td>2026-11-03</td><td></td><td></td><td>J. Smith</td></tr></tbody>
     </table>
     </div>
     <ul class="import-rules">
@@ -29,6 +29,7 @@
         <li><b>Status</b>: {{ statuses|join(', ') }}. If empty, the version is imported as Deployed.</li>
         <li><b>Several rows for the same app</b> (one per version) build its version history: the deployed versions are applied oldest first, so the Update history fills in.</li>
         <li>Apps that already exist (same name) are <b>updated</b>: filled cells replace vendor, bundle ID, category and deployment; notes are only added if the app has none. <b>Empty cells never erase anything</b>, and versions already listed are left as they are.</li>
+        <li><b>Notes</b> are about the app; <b>Deployed by</b> is the person who rolled out that row's version.</li>
         <li>Dates as Excel dates or like 2026-12-31. Type versions as text in Excel, otherwise 24.10 becomes 24.1 (the template does this for you).</li>
     </ul>
 </div>

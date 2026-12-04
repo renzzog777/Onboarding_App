@@ -127,6 +127,14 @@ def init_db():
         conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:
         pass
+    # Apps Version Control: who deployed each version. Before this column the
+    # version notes were used for that, so move them over once, when it is added.
+    try:
+        conn.execute("ALTER TABLE mac_app_versions ADD COLUMN deployed_by TEXT NOT NULL DEFAULT ''")
+        conn.execute("UPDATE mac_app_versions SET deployed_by = substr(trim(notes), 1, 200), notes = '' "
+                     "WHERE trim(notes) != ''")
+    except sqlite3.OperationalError:
+        pass
     # Apps Version Control: the "Retired" status was renamed "Deprecated" (2026-12-04).
     conn.execute("UPDATE mac_app_versions SET status = 'Deprecated' WHERE status = 'Retired'")
     # Same lightweight migration pattern for sessions created before the

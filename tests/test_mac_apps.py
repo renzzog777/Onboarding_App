@@ -135,7 +135,7 @@ def test_version_sorting_and_csv(it):
     add_app(it, first_version="9.10")
     add_app(it, name="Google Chrome", vendor="Google", bundle_id="com.google.Chrome")
     i = app_id()
-    it.post(f"/it/apps/{i}/versions", data={"version": "10.2", "status": "On hold", "notes": "breaks, SSO"})
+    it.post(f"/it/apps/{i}/versions", data={"version": "10.2", "status": "On hold", "deployed_by": "Smith, J."})
     cat = it.get("/it/apps/export/catalog.csv")
     text = cat.data.decode("utf-8-sig")
     assert "attachment" in cat.headers["Content-Disposition"]
@@ -143,7 +143,7 @@ def test_version_sorting_and_csv(it):
     assert ",9.10," in text and ",10.2,On hold," in text
     ver = it.get("/it/apps/export/versions.csv").data.decode("utf-8-sig").splitlines()
     assert ver[1].startswith("Microsoft Teams,10.2,On hold") and ver[2].startswith("Microsoft Teams,9.10,Deployed")
-    assert '"breaks, SSO"' in ver[1]
+    assert '"Smith, J."' in ver[1]
     assert "Version 10.2 added as On hold" in it.get("/it/apps/export/log.csv").data.decode("utf-8-sig")
 
 
@@ -290,3 +290,30 @@ def test_old_retired_status_becomes_deprecated(it):
     db.init_db()
     assert versions(app_id()) == {"1.0": "Deprecated"}
     assert "Retired" not in it.get(f"/it/apps/{app_id()}").data.decode()
+
+
+def test_deployed_by(it):
+    add_app(it)
+    i = app_id()
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.8", "status": "Deployed", "deployed_date": "2026-03-14",
+                                            "deployed_by": "Renzzo"})
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "<th>Deployed by</th>" in page and "<td>Renzzo</td>" in page and "<th>Notes</th>" not in page
+    it.post(f"/it/apps/{i}/versions/{vid('24.8')}", data={"version": "24.8", "deployed_date": "2026-03-14",
+                                                          "release_date": "", "deployed_by": "O'Neil"})
+    assert any(m.endswith("deployed by O'Neil") for m in log(i))
+    rel = it.get("/it/apps/releases?year=2026").data.decode()
+    assert "<td>O&#39;Neil</td>" in rel and "by O&#39;Neil" in rel
+    assert it.get("/it/apps/export/releases.csv").data.decode("utf-8-sig").splitlines()[1].endswith(",O'Neil")
+
+
+def test_version_notes_move_to_deployed_by(it):
+    """Databases from before the Deployed by column: the version notes held the names."""
+    add_app(it, first_version="1.0")
+    with db.get_conn() as conn:
+        conn.execute("ALTER TABLE mac_app_versions DROP COLUMN deployed_by")
+        conn.execute("UPDATE mac_app_versions SET notes = ' Renzzo '")
+    db.init_db()
+    db.init_db()  # runs once only
+    with db.get_conn() as conn:
+        assert tuple(conn.execute("SELECT deployed_by, notes FROM mac_app_versions").fetchone()) == ("Renzzo", "")

@@ -43,7 +43,7 @@ DEPLOYMENTS = [
     "Manual / other",
 ]
 APP_FIELDS = ("name", "bundle_id", "vendor", "category", "deployment", "notes")
-VERSION_FIELDS = ("version", "status", "release_date", "deployed_date", "retired_date", "notes")
+VERSION_FIELDS = ("version", "status", "release_date", "deployed_date", "retired_date", "deployed_by")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_TEXT = 2000
 
@@ -224,7 +224,7 @@ def deployment_records(today=None):
             for i, h in enumerate(hist):
                 v = h["version"]
                 out.append({
-                    "app": a, "version": v["version"], "status": v["status"], "notes": v["notes"],
+                    "app": a, "version": v["version"], "status": v["status"], "deployed_by": v["deployed_by"],
                     "deployed": v["deployed_date"], "current": h["current"], "days": h["days"],
                     "replaced_on": "" if h["current"] else v["retired_date"],
                     "previous": hist[i + 1]["version"]["version"] if i + 1 < len(hist) else "",
@@ -385,9 +385,10 @@ def add_version(app_id):
         now = db._now()
         cur = conn.execute(
             "INSERT INTO mac_app_versions (app_id, version, status, release_date, deployed_date, retired_date, "
-            "notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "deployed_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (app_id, *[data[f] for f in VERSION_FIELDS], now, now))
-        _log(conn, app_id, app["name"], f"Version {data['version']} added as {data['status']}")
+        _log(conn, app_id, app["name"], f"Version {data['version']} added as {data['status']}"
+             + (f", deployed by {data['deployed_by']}" if data["deployed_by"] else ""))
         older = None
         if data["status"] == "Deployed":
             older = _retire_other_deployed(conn, app, cur.lastrowid, data["deployed_date"])
@@ -407,7 +408,7 @@ def _get_version(app_id, version_id):
 
 @bp.post("/<int:app_id>/versions/<int:version_id>")
 def edit_version(app_id, version_id):
-    """Full edit (version, dates, notes) or just a status change."""
+    """Full edit (version, dates, deployed by) or just a status change."""
     app = get_app(app_id)
     old = _get_version(app_id, version_id)
     data = {f: old[f] for f in VERSION_FIELDS}
@@ -427,7 +428,7 @@ def edit_version(app_id, version_id):
     with db.get_conn() as conn:
         conn.execute(
             "UPDATE mac_app_versions SET version = ?, status = ?, release_date = ?, deployed_date = ?, "
-            "retired_date = ?, notes = ?, "
+            "retired_date = ?, deployed_by = ?, "
             "updated_at = ? WHERE id = ?", (*[data[f] for f in VERSION_FIELDS], db._now(), version_id))
         parts = []
         if "version" in changed:
@@ -438,8 +439,8 @@ def edit_version(app_id, version_id):
                          ("retired_date", "replaced date")):
             if f in changed:
                 parts.append(f"{label} {data[f] or 'cleared'}")
-        if "notes" in changed:
-            parts.append("notes updated")
+        if "deployed_by" in changed:
+            parts.append(f"deployed by {data['deployed_by'] or 'cleared'}")
         _log(conn, app_id, app["name"], f"Version {data['version']}: " + ", ".join(parts))
         older = None
         if data["status"] == "Deployed":
@@ -525,14 +526,14 @@ def export_catalog():
 def export_versions():
     with db.get_conn() as conn:
         rows = conn.execute(
-            "SELECT a.name, v.version, v.status, v.release_date, v.deployed_date, v.retired_date, v.notes, "
+            "SELECT a.name, v.version, v.status, v.release_date, v.deployed_date, v.retired_date, v.deployed_by, "
             "v.updated_at "
             "FROM mac_app_versions v JOIN mac_apps a ON a.id = v.app_id").fetchall()
     # by app, newest version first (two stable sorts)
     rows = sorted(rows, key=lambda r: version_key(r[1]), reverse=True)
     rows = sorted(rows, key=lambda r: r[0].lower())
     return _csv(f"apps_version_control_versions_{_today()}.csv",
-                ["App", "Version", "Status", "Release date", "Deployed on", "Replaced on", "Notes",
+                ["App", "Version", "Status", "Release date", "Deployed on", "Replaced on", "Deployed by",
                  "Last change (UTC)"],
                 [list(r) for r in rows])
 
@@ -544,11 +545,11 @@ def export_releases():
     if year:
         records = [r for r in records if r["deployed"][:4] == str(year)]
     rows = [[r["deployed"][:4], r["deployed"], r["app"]["name"], r["app"]["vendor"], r["app"]["category"],
-             r["version"], r["previous"], "Yes" if r["current"] else r["replaced_on"], r["days"], r["notes"]]
+             r["version"], r["previous"], "Yes" if r["current"] else r["replaced_on"], r["days"], r["deployed_by"]]
             for r in records]
     name = f"apps_release_history_{year}.csv" if year else f"apps_release_history_{_today()}.csv"
     return _csv(name, ["Year", "Deployed on", "App", "Vendor", "Category", "Version", "Replaced version",
-                       "Replaced on (or still in use)", "Days in use", "Notes"], rows)
+                       "Replaced on (or still in use)", "Days in use", "Deployed by"], rows)
 
 
 @bp.get("/export/log.csv")

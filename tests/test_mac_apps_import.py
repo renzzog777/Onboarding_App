@@ -158,3 +158,14 @@ def test_date_and_status_parsing():
     assert mac_apps_import.map_status("on hold") == "On hold"
     assert mac_apps_import.map_deployment("VPP") == "App Store (VPP)"
     assert mac_apps_import.map_deployment("Jamf App Installer") == "Jamf App Installers"
+
+
+def test_deployed_by_column(it):
+    data = xlsx([["Application", "Version", "Deployed on", "Installed by"],
+                 ["Zoom", "6.2", datetime(2026, 3, 2), "Renzzo"]])
+    page = preview(it, data).data.decode()
+    assert "by Renzzo" in page
+    it.post(f"/it/apps/import/{token_of(page)}")
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT deployed_by FROM mac_app_versions").fetchone()[0] == "Renzzo"
+    assert "Deployed by" in mac_apps_import.TEMPLATE_HEADERS
