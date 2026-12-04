@@ -248,3 +248,36 @@ def test_empty_release_history_and_catalog_tools(it):
     for label in ("History", "Import", "Export to CSV", "/it/apps/releases", "/it/apps/import/template.xlsx",
                   "/it/apps/export/releases.csv", "/it/apps/export/log.csv"):
         assert label in page
+
+
+def dates(i):
+    with db.get_conn() as conn:
+        return {r["version"]: (r["status"], r["deployed_date"], r["retired_date"]) for r in conn.execute(
+            "SELECT version, status, deployed_date, retired_date FROM mac_app_versions WHERE app_id = ?", (i,))}
+
+
+def test_deploying_an_older_version_keeps_the_current_one(it):
+    add_app(it)
+    i = app_id()
+    for version, deployed in (("24.1", "2026-01-10"), ("24.10", "2026-10-01")):
+        it.post(f"/it/apps/{i}/versions", data={"version": version, "status": "Deployed", "deployed_date": deployed})
+    # an old version added for the record: it goes into the history, 24.10 stays deployed
+    r = it.post(f"/it/apps/{i}/versions", data={"version": "24.8", "status": "Deployed",
+                                                "deployed_date": "2026-03-14"}, follow_redirects=True)
+    assert "kept in the history as Retired (replaced on 2026-10-01)" in r.data.decode()
+    assert dates(i) == {"24.1": ("Retired", "2026-01-10", "2026-03-14"),
+                        "24.8": ("Retired", "2026-03-14", "2026-10-01"),
+                        "24.10": ("Deployed", "2026-10-01", "")}
+    # same when an existing version with an older deployed date is switched to Deployed
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.5", "status": "Testing"})
+    it.post(f"/it/apps/{i}/versions/{vid('24.5')}", data={"version": "24.5", "deployed_date": "2026-02-01",
+                                                          "release_date": "", "notes": ""})
+    it.post(f"/it/apps/{i}/versions/{vid('24.5')}", data={"status": "Deployed"})
+    d = dates(i)
+    assert d["24.10"] == ("Deployed", "2026-10-01", "")
+    assert d["24.5"] == ("Retired", "2026-02-01", "2026-03-14") and d["24.1"][2] == "2026-02-01"
+    assert any("before the current version 24.10" in m for m in log(i))
+    # a genuinely newer deployment still replaces the current one
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.11", "status": "Deployed", "deployed_date": "2026-12-01"})
+    assert dates(i)["24.10"] == ("Retired", "2026-10-01", "2026-12-01")
+    assert dates(i)["24.11"][0] == "Deployed"

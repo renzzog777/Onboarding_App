@@ -118,17 +118,50 @@ def _version_problem(data, app_id, version_id=None):
 
 
 def _retire_other_deployed(conn, app, keep_version_id, on_date):
-    """Only one Deployed version per app: the previous one becomes Retired,
-    replaced on the day the new one was deployed."""
-    for old in conn.execute(
-            "SELECT id, version, deployed_date FROM mac_app_versions "
-            "WHERE app_id = ? AND status = 'Deployed' AND id != ?",
-            (app["id"], keep_version_id)).fetchall():
-        replaced = max(on_date, old["deployed_date"] or on_date)
+    """Only one Deployed version per app, and it is the one deployed last.
+
+    Called after version `keep_version_id` was marked Deployed on `on_date`.
+    If it is the newest deployment, the previously deployed version becomes
+    Retired, replaced on `on_date`. If it was deployed BEFORE the current one
+    (an old version being recorded for the history), it is the one that goes
+    to Retired instead, replaced on the date the next version was deployed,
+    and the version it took over from gets its replaced date moved to
+    `on_date`. Returns the replaced date when `keep_version_id` itself was
+    retired, else None."""
+    rows = conn.execute(
+        "SELECT id, version, status, deployed_date, retired_date FROM mac_app_versions "
+        "WHERE app_id = ? AND deployed_date != '' AND status IN ('Deployed', 'Retired')",
+        (app["id"],)).fetchall()
+    deployed = [r for r in rows if r["status"] == "Deployed"]
+    if len(deployed) < 2:
+        return None
+    newest = max(deployed, key=lambda r: (r["deployed_date"], r["id"] == keep_version_id, version_key(r["version"])))
+    result = None
+    for old in deployed:
+        if old["id"] == newest["id"]:
+            continue
+        later = [r["deployed_date"] for r in rows if r["id"] != old["id"] and r["deployed_date"] > old["deployed_date"]]
+        replaced = min(later) if later else newest["deployed_date"]
         conn.execute("UPDATE mac_app_versions SET status = 'Retired', retired_date = ?, updated_at = ? WHERE id = ?",
                      (replaced, db._now(), old["id"]))
-        _log(conn, app["id"], app["name"],
-             f"Version {old['version']}: Deployed → Retired (replaced on {replaced})")
+        if old["id"] == keep_version_id:
+            result = replaced
+            _log(conn, app["id"], app["name"],
+                 f"Version {old['version']}: deployed {old['deployed_date']}, before the current version "
+                 f"{newest['version']}, so recorded as Retired (replaced on {replaced})")
+            # the version that was in use when this one came out now ends on its deployed date
+            for prev in rows:
+                if (prev["status"] == "Retired" and prev["id"] != old["id"]
+                        and prev["deployed_date"] < old["deployed_date"] < (prev["retired_date"] or "9999")):
+                    conn.execute("UPDATE mac_app_versions SET retired_date = ?, updated_at = ? WHERE id = ?",
+                                 (old["deployed_date"], db._now(), prev["id"]))
+                    _log(conn, app["id"], app["name"],
+                         f"Version {prev['version']}: replaced date {prev['retired_date'] or '—'} → "
+                         f"{old['deployed_date']} (replaced by {old['version']})")
+        else:
+            _log(conn, app["id"], app["name"],
+                 f"Version {old['version']}: Deployed → Retired (replaced on {replaced})")
+    return result
 
 
 def _touch(conn, app_id):
@@ -355,10 +388,11 @@ def add_version(app_id):
             "notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (app_id, *[data[f] for f in VERSION_FIELDS], now, now))
         _log(conn, app_id, app["name"], f"Version {data['version']} added as {data['status']}")
+        older = None
         if data["status"] == "Deployed":
-            _retire_other_deployed(conn, app, cur.lastrowid, data["deployed_date"])
+            older = _retire_other_deployed(conn, app, cur.lastrowid, data["deployed_date"])
         _touch(conn, app_id)
-    flash(f"Added version {data['version']}.")
+    flash(f"Added version {data['version']}." + _older_note(data, older))
     return redirect(url_for(".detail", app_id=app_id))
 
 
@@ -407,11 +441,19 @@ def edit_version(app_id, version_id):
         if "notes" in changed:
             parts.append("notes updated")
         _log(conn, app_id, app["name"], f"Version {data['version']}: " + ", ".join(parts))
+        older = None
         if data["status"] == "Deployed":
-            _retire_other_deployed(conn, app, version_id, data["deployed_date"])
+            older = _retire_other_deployed(conn, app, version_id, data["deployed_date"])
         _touch(conn, app_id)
-    flash(f"Version {data['version']} updated.")
+    flash(f"Version {data['version']} updated." + _older_note(data, older))
     return redirect(url_for(".detail", app_id=app_id))
+
+
+def _older_note(data, replaced_on):
+    if not replaced_on:
+        return ""
+    return (f" It was deployed on {data['deployed_date']}, before the current version, so it is kept in the "
+            f"history as Retired (replaced on {replaced_on}).")
 
 
 @bp.post("/<int:app_id>/versions/<int:version_id>/delete")
