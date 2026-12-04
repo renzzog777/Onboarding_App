@@ -14,6 +14,40 @@
     <div><b>{{ counts.none }}</b><span>with no deployed version</span></div>
 </div>
 
+<div class="mac-tools">
+    <section aria-labelledby="tools-history">
+        <h2 id="tools-history">History</h2>
+        <ul>
+            <li><a href="{{ url_for('mac_apps.releases') }}">Release history</a>
+                <span>Every deployment, year by year, with a timeline</span></li>
+            <li><a href="{{ url_for('mac_apps.log') }}">Activity log</a>
+                <span>Every change made here, newest first</span></li>
+        </ul>
+    </section>
+    <section aria-labelledby="tools-import">
+        <h2 id="tools-import">Import</h2>
+        <ul>
+            <li><a href="{{ url_for('mac_apps.import_page') }}">Import from Excel or CSV</a>
+                <span>Add or update many apps at once; you see a preview before anything is saved</span></li>
+            <li><a href="{{ url_for('mac_apps.import_template') }}">Download the Excel template</a>
+                <span>The expected columns, with drop-down lists</span></li>
+        </ul>
+    </section>
+    <section aria-labelledby="tools-export">
+        <h2 id="tools-export">Export to CSV <span class="muted">(opens in Excel)</span></h2>
+        <ul>
+            <li><a href="{{ url_for('mac_apps.export_catalog') }}">Catalog</a>
+                <span>One row per app: deployed version and the next one</span></li>
+            <li><a href="{{ url_for('mac_apps.export_versions') }}">All versions</a>
+                <span>Every version of every app, with its status and dates</span></li>
+            <li><a href="{{ url_for('mac_apps.export_releases') }}">Release history</a>
+                <span>Every deployment with its date and the version it replaced</span></li>
+            <li><a href="{{ url_for('mac_apps.export_log') }}">Activity log</a>
+                <span>The full log of changes</span></li>
+        </ul>
+    </section>
+</div>
+
 {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 
 <details class="card add-card" {{ 'open' if error or not rows }}>
@@ -36,16 +70,7 @@
 </details>
 
 <div class="card">
-    <div class="card-title-row">
-        <h2>Catalog</h2>
-        <div class="row-actions">
-            <a href="{{ url_for('mac_apps.import_page') }}">Import from Excel</a>
-            &middot; <a href="{{ url_for('mac_apps.log') }}">Activity log</a>
-            &middot; Export CSV:
-            <a href="{{ url_for('mac_apps.export_catalog') }}">catalog</a>,
-            <a href="{{ url_for('mac_apps.export_versions') }}">all versions</a>
-        </div>
-    </div>
+    <h2>Catalog</h2>
     {% if rows %}
     <div class="search-row">
         <input type="search" id="mac-search" placeholder="Filter by app, vendor, category, bundle ID or version" aria-label="Filter apps">

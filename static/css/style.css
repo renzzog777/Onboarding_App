@@ -967,3 +967,56 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .import-warn { color: var(--warn); font-size: 0.875rem; margin-top: var(--space-1); }
 .import-confirm { display: flex; gap: var(--space-3); align-items: center; margin-bottom: var(--space-5); }
 .import-confirm button, .import-confirm .btn { margin-top: 0; }
+
+/* Apps Version Control: release history by year */
+.rel-years { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 0; }
+.rel-years a { display: grid; grid-template-columns: auto 4rem auto; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--card); color: var(--text); text-decoration: none; min-height: var(--tap-target); }
+.rel-years a:hover { background: var(--card-hover); }
+.rel-years a[aria-current] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.rel-years-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.rel-years-bar i { display: block; height: 100%; background: var(--primary); border-radius: 3px; }
+.rel-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 11rem; align-items: end; }
+.rel-month { display: grid; grid-template-rows: 1.25rem 1fr 1.5rem; height: 100%; text-align: center; cursor: default; }
+.rel-month:hover { background: color-mix(in srgb, var(--text) 4%, transparent); border-radius: var(--radius-sm); }
+.rel-month-n { font-size: 0.8125rem; font-variant-numeric: tabular-nums; align-self: end; }
+.rel-month-bar { align-self: end; justify-self: center; width: min(70%, 2.5rem); min-height: 0;
+    background: var(--primary); border-radius: 4px 4px 0 0; }
+.rel-month-name { color: var(--muted); font-size: 0.8125rem; border-top: 1px solid var(--border); padding-top: var(--space-1); }
+.rel-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.rel-legend span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.rel-key { display: inline-block; width: 0.9rem; height: 0.6rem; border-radius: 2px; }
+.rel-key.new, .rel-seg.new { background: var(--primary); }
+.rel-key.carried, .rel-seg.carried { background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
+.rel-key.current, .rel-seg.current { background: var(--pass); }
+.rel-key.today { width: 2px; height: 0.9rem; background: var(--text); }
+.rel-timeline { margin-top: var(--space-3); overflow-x: auto; }
+.rel-lane { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(32rem, 1fr); gap: var(--space-3); align-items: center; min-height: 2rem; }
+.rel-lane > a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
+.rel-track { position: relative; height: 1.5rem; }
+.rel-lane:not(.rel-axis) + .rel-lane { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.rel-axis .rel-track span { position: absolute; color: var(--muted); font-size: 0.75rem; padding-left: 3px; }
+.rel-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
+.rel-today { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); z-index: 2; }
+.rel-seg { position: absolute; top: 3px; height: calc(100% - 6px); border-radius: 4px; box-shadow: 0 0 0 1px var(--card);
+    color: var(--ink-on-color); font-size: 0.6875rem; font-weight: 600; line-height: 1.125rem; padding: 0 4px;
+    overflow: hidden; white-space: nowrap; text-overflow: clip; z-index: 1; cursor: default; }
+.rel-seg.carried { color: var(--text); }
+.rel-seg:hover { filter: brightness(1.15); }
+.rel-search { max-width: 18rem; }
+.rel-month-row th { text-align: left; color: var(--primary); font-size: 0.8125rem; background: var(--card-raised); }
+.rel-table tr.current td { background: color-mix(in srgb, var(--pass) 8%, transparent); }
+.rel-tip { position: fixed; z-index: 50; pointer-events: none; white-space: pre-line; max-width: 20rem;
+    background: var(--card-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3); font-size: 0.8125rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
+
+/* Apps Version Control: catalog tools (reports / import / export) */
+.mac-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-5); }
+.mac-tools section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); }
+.mac-tools h2 { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 var(--space-2); }
+.mac-tools ul { list-style: none; padding: 0; margin: 0; }
+.mac-tools li { padding: var(--space-2) 0; }
+.mac-tools li + li { border-top: 1px solid var(--border); }
+.mac-tools li a { font-weight: 600; }
+.mac-tools li span { display: block; color: var(--muted); font-size: 0.8125rem; }

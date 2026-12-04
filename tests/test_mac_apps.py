@@ -47,7 +47,8 @@ def log(i):
                                            "(SELECT name FROM mac_apps WHERE id = ?) OR app_id = ? ORDER BY id", (i, i))]
 
 
-@pytest.mark.parametrize("url", ["/it/apps", "/it/apps/1", "/it/apps/log", "/it/apps/export/catalog.csv"])
+@pytest.mark.parametrize("url", ["/it/apps", "/it/apps/1", "/it/apps/log", "/it/apps/export/catalog.csv",
+                                 "/it/apps/releases", "/it/apps/export/releases.csv"])
 def test_needs_the_it_login(url):
     r = app_module.app.test_client().get(url)
     assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
@@ -203,3 +204,47 @@ def test_replaced_date_rules(it):
     with db.get_conn() as conn:
         vs = conn.execute("SELECT * FROM mac_app_versions WHERE app_id = ?", (i,)).fetchall()
     assert [r["version"]["version"] for r in mac_apps.update_history(vs)] == ["1.0"]
+
+
+def test_release_history_by_year(it):
+    add_app(it)
+    i = app_id()
+    for version, deployed in (("24.1", "2025-11-20"), ("24.8", "2026-03-14"), ("24.10", "2026-10-01")):
+        it.post(f"/it/apps/{i}/versions", data={"version": version, "status": "Deployed", "deployed_date": deployed})
+    add_app(it, name="Zoom", vendor="Zoom", bundle_id="us.zoom.xos")
+    it.post(f"/it/apps/{app_id('Zoom')}/versions", data={"version": "6.2", "status": "Deployed",
+                                                         "deployed_date": "2026-03-02"})
+    it.post(f"/it/apps/{i}/versions", data={"version": "25.1", "status": "Testing"})  # never deployed
+
+    recs = mac_apps.deployment_records(today="2026-12-07")
+    assert [(r["app"]["name"], r["version"], r["previous"]) for r in recs] == [
+        ("Microsoft Teams", "24.10", "24.8"), ("Microsoft Teams", "24.8", "24.1"),
+        ("Zoom", "6.2", ""), ("Microsoft Teams", "24.1", "")]
+
+    rep = mac_apps.year_report(recs, 2026, today="2026-12-07")
+    assert [(e["app"]["name"], e["version"]) for e in rep["entries"]] == [
+        ("Zoom", "6.2"), ("Microsoft Teams", "24.8"), ("Microsoft Teams", "24.10")]
+    assert rep["months"][2] == 2 and rep["months"][9] == 1 and rep["busiest"] == "Mar"
+    teams = next(l for l in rep["lanes"] if l["app"]["name"] == "Microsoft Teams")
+    assert [(s["r"]["version"], s["carried"]) for s in teams["segs"]] == [("24.1", True), ("24.8", False), ("24.10", False)]
+    assert teams["segs"][0]["left"] == 0 and rep["today_pct"] is not None
+    assert mac_apps.year_report(recs, 2025, today="2026-12-07")["today_pct"] is None
+
+    page = it.get("/it/apps/releases?year=2026").data.decode()
+    assert "Release history" in page and "Mar 2026" in page and "first recorded" in page
+    assert 'href="/it/apps/releases?year=2025"' in page and 'data-tip="Microsoft Teams 24.10' in page
+    assert "No version was deployed in 2019" in it.get("/it/apps/releases?year=2019").data.decode()
+
+    csv_2026 = it.get("/it/apps/export/releases.csv?year=2026").data.decode("utf-8-sig").splitlines()
+    assert csv_2026[0].startswith("Year,Deployed on,App") and len(csv_2026) == 4
+    assert csv_2026[1].startswith("2026,2026-03-02,Zoom,Zoom,")
+    assert "2026,2026-03-14,Microsoft Teams,Microsoft,Communication,24.8,24.1,2026-10-01,201," in csv_2026[2]
+    assert len(it.get("/it/apps/export/releases.csv").data.decode("utf-8-sig").splitlines()) == 5
+
+
+def test_empty_release_history_and_catalog_tools(it):
+    assert "No version has been deployed yet" in it.get("/it/apps/releases").data.decode()
+    page = it.get("/it/apps").data.decode()
+    for label in ("History", "Import", "Export to CSV", "/it/apps/releases", "/it/apps/import/template.xlsx",
+                  "/it/apps/export/releases.csv", "/it/apps/export/log.csv"):
+        assert label in page

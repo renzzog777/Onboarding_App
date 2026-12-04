@@ -7,6 +7,7 @@ no Jamf API connection).
   /it/apps                 catalog: search, add an app, CSV export
   /it/apps/<id>            one app: details, versions, activity log
   /it/apps/log             activity log of all apps
+  /it/apps/releases        release history: every deployment, by year, with a timeline
   /it/apps/import          Excel import: upload, preview, confirm (mac_apps_import.py)
 
 Version statuses: Testing -> Approved -> Deployed, plus On hold and
@@ -22,7 +23,7 @@ import os
 import re
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
@@ -177,6 +178,73 @@ def catalog():
                             and (not deployed or version_key(v["version"]) > version_key(deployed["version"]))), None)
             rows.append({"app": a, "deployed": deployed, "pending": pending, "count": len(versions)})
     return rows
+
+
+def deployment_records(today=None):
+    """Every deployment of every app (the Update histories put together), newest
+    first, each with the version it replaced."""
+    out = []
+    with db.get_conn() as conn:
+        apps = conn.execute("SELECT * FROM mac_apps").fetchall()
+        for a in apps:
+            hist = update_history(versions_of(conn, a["id"]), today)  # newest first
+            for i, h in enumerate(hist):
+                v = h["version"]
+                out.append({
+                    "app": a, "version": v["version"], "status": v["status"], "notes": v["notes"],
+                    "deployed": v["deployed_date"], "current": h["current"], "days": h["days"],
+                    "replaced_on": "" if h["current"] else v["retired_date"],
+                    "previous": hist[i + 1]["version"]["version"] if i + 1 < len(hist) else "",
+                })
+    out.sort(key=lambda r: (r["deployed"], r["app"]["name"].lower(), version_key(r["version"])), reverse=True)
+    return out
+
+
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def year_report(records, year, today=None):
+    """One year of the release history: the deployments made that year (oldest
+    first), counts per month, and one timeline lane per app updated that year
+    showing which version was in use on each day (clipped to the year)."""
+    today = today or _today()
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    span = (last - first).days + 1
+    entries = sorted((r for r in records if r["deployed"][:4] == str(year)),
+                     key=lambda r: (r["deployed"], r["app"]["name"].lower()))
+    months = [0] * 12
+    for r in entries:
+        months[int(r["deployed"][5:7]) - 1] += 1
+
+    def pct(d):
+        return round(max(0, min(span, (d - first).days)) / span * 100, 3)
+
+    lanes = []
+    for app_id in dict.fromkeys(r["app"]["id"] for r in entries):
+        segs = []
+        for r in records:  # this app's deployments in use at some point of the year
+            if r["app"]["id"] != app_id:
+                continue
+            start = date.fromisoformat(r["deployed"])
+            end = date.fromisoformat(today if r["current"] or not r["replaced_on"] else r["replaced_on"])
+            if start > last or end < first:
+                continue
+            left, right = pct(start), pct(end + timedelta(days=1)) if r["current"] else pct(end)
+            segs.append({"r": r, "left": left, "width": round(max(right - left, 0.4), 3),
+                         "carried": start < first, "new": start >= first})
+        segs.sort(key=lambda s: s["left"])
+        lane_app = next(r["app"] for r in entries if r["app"]["id"] == app_id)
+        lanes.append({"app": lane_app, "segs": segs,
+                      "count": sum(1 for r in entries if r["app"]["id"] == app_id)})
+    lanes.sort(key=lambda l: l["app"]["name"].lower())
+    t = date.fromisoformat(today)
+    return {
+        "year": year, "entries": entries, "months": months, "month_max": max(months) or 1,
+        "lanes": lanes, "apps_updated": len(lanes),
+        "busiest": MONTHS[months.index(max(months))] if entries else "",
+        "today_pct": pct(t) if first <= t <= last else None,
+        "month_ticks": [{"name": MONTHS[m], "left": pct(date(year, m + 1, 1))} for m in range(12)],
+    }
 
 
 # -------------------------------------------------------------------- pages
@@ -368,6 +436,25 @@ def log():
     return render_template("mac_apps/log.html", entries=entries)
 
 
+@bp.get("/releases")
+def releases():
+    records = deployment_records()
+    per_year = {}
+    for r in records:
+        per_year[int(r["deployed"][:4])] = per_year.get(int(r["deployed"][:4]), 0) + 1
+    years = sorted(per_year, reverse=True)
+    this_year = date.today().year
+    year = request.args.get("year", type=int)
+    if year is None or not 1990 <= year <= 2100:
+        year = this_year if this_year in per_year or not years else years[0]
+    with db.get_conn() as conn:
+        deployed_apps = conn.execute("SELECT COUNT(DISTINCT app_id) FROM mac_app_versions "
+                                     "WHERE status = 'Deployed'").fetchone()[0]
+    return render_template("mac_apps/releases.html", report=year_report(records, year), years=years,
+                           per_year=per_year, year_max=max(per_year.values(), default=1),
+                           deployed_apps=deployed_apps, months=MONTHS)
+
+
 def _csv(filename, header, rows):
     buf = io.StringIO()
     buf.write("﻿")  # Excel opens it as UTF-8
@@ -406,6 +493,20 @@ def export_versions():
                 ["App", "Version", "Status", "Release date", "Deployed on", "Replaced on", "Notes",
                  "Last change (UTC)"],
                 [list(r) for r in rows])
+
+
+@bp.get("/export/releases.csv")
+def export_releases():
+    year = request.args.get("year", type=int)
+    records = sorted(deployment_records(), key=lambda r: (r["deployed"], r["app"]["name"].lower()))
+    if year:
+        records = [r for r in records if r["deployed"][:4] == str(year)]
+    rows = [[r["deployed"][:4], r["deployed"], r["app"]["name"], r["app"]["vendor"], r["app"]["category"],
+             r["version"], r["previous"], "Yes" if r["current"] else r["replaced_on"], r["days"], r["notes"]]
+            for r in records]
+    name = f"apps_release_history_{year}.csv" if year else f"apps_release_history_{_today()}.csv"
+    return _csv(name, ["Year", "Deployed on", "App", "Vendor", "Category", "Version", "Replaced version",
+                       "Replaced on (or still in use)", "Days in use", "Notes"], rows)
 
 
 @bp.get("/export/log.csv")

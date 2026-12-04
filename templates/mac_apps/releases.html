@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Release history {{ report.year }} - Apps Version Control{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+{% set r = report %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / Release history</p>
+<div class="card-title-row">
+    <h1>Release history</h1>
+    <span class="row-actions">Export CSV:
+        <a href="{{ url_for('mac_apps.export_releases', year=r.year) }}">{{ r.year }}</a>,
+        <a href="{{ url_for('mac_apps.export_releases') }}">all years</a></span>
+</div>
+<p class="muted">Every version rolled out, by year: when it was deployed, which version it replaced and how long it stayed in use. Dates come from each app's versions; correct old ones there with Edit.</p>
+
+{% if years %}
+<nav class="rel-years" aria-label="Year">
+    {% for y in years %}
+    <a href="{{ url_for('mac_apps.releases', year=y) }}" {% if y == r.year %}aria-current="page"{% endif %}
+       title="{{ per_year[y] }} deployment{{ '' if per_year[y] == 1 else 's' }} in {{ y }}">
+        <b>{{ y }}</b>
+        <span class="rel-years-bar"><i style="width: {{ (per_year[y] / year_max * 100)|round(1) }}%"></i></span>
+        <span class="muted">{{ per_year[y] }}</span>
+    </a>
+    {% endfor %}
+    {% if r.year not in years %}<a aria-current="page"><b>{{ r.year }}</b><span class="muted">0</span></a>{% endif %}
+</nav>
+{% endif %}
+
+<div class="mac-stats">
+    <div><b>{{ r.entries|length }}</b><span>deployments in {{ r.year }}</span></div>
+    <div><b>{{ r.apps_updated }}</b><span>apps updated{% if deployed_apps %} of {{ deployed_apps }} deployed{% endif %}</span></div>
+    <div><b>{{ r.busiest or '—' }}</b><span>busiest month</span></div>
+</div>
+
+{% if not r.entries %}
+<div class="card">
+    <p class="muted">{% if years %}No version was deployed in {{ r.year }}.{% else %}No version has been deployed yet. Deployments appear here once versions are marked Deployed (with their deployed date) in the <a href="{{ url_for('mac_apps.index') }}">catalog</a>.{% endif %}</p>
+</div>
+{% else %}
+
+<div class="card">
+    <h2>Deployments per month, {{ r.year }}</h2>
+    <div class="rel-months" role="img" aria-label="Deployments per month in {{ r.year }}: {% for m in months %}{{ m }} {{ r.months[loop.index0] }}{{ ', ' if not loop.last }}{% endfor %}">
+        {% for m in months %}{% set n = r.months[loop.index0] %}
+        <div class="rel-month" data-tip="{{ m }} {{ r.year }}: {{ n }} deployment{{ '' if n == 1 else 's' }}">
+            <span class="rel-month-n">{{ n or '' }}</span>
+            <span class="rel-month-bar" style="height: {{ (n / r.month_max * 100)|round(1) }}%"></span>
+            <span class="rel-month-name">{{ m }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title-row">
+        <h2>Timeline</h2>
+        <div class="rel-legend muted hint">
+            <span><i class="rel-key new"></i>Deployed in {{ r.year }}</span>
+            <span><i class="rel-key carried"></i>In use from an earlier year</span>
+            <span><i class="rel-key current"></i>Still in use</span>
+            {% if r.today_pct is not none %}<span><i class="rel-key today"></i>Today</span>{% endif %}
+        </div>
+    </div>
+    <p class="muted hint">One row per app updated in {{ r.year }}. Each bar is a version, from the day it was deployed to the day it was replaced.</p>
+    <div class="rel-timeline">
+        <div class="rel-lane rel-axis">
+            <span></span>
+            <div class="rel-track">{% for t in r.month_ticks %}<span style="left: {{ t.left }}%">{{ t.name }}</span>{% endfor %}</div>
+        </div>
+        {% for lane in r.lanes %}
+        <div class="rel-lane">
+            <a href="{{ url_for('mac_apps.detail', app_id=lane.app.id) }}" title="{{ lane.app.name }}">{{ lane.app.name }}</a>
+            <div class="rel-track">
+                {% for t in r.month_ticks %}<i class="rel-grid" style="left: {{ t.left }}%"></i>{% endfor %}
+                {% if r.today_pct is not none %}<i class="rel-today" style="left: {{ r.today_pct }}%"></i>{% endif %}
+                {% for s in lane.segs %}{% set e = s.r %}
+                <span class="rel-seg {{ 'current' if e.current else ('carried' if s.carried else 'new') }}"
+                      style="left: {{ s.left }}%; width: {{ s.width }}%"
+                      data-tip="{{ lane.app.name }} {{ e.version }}&#10;Deployed {{ e.deployed }}{% if e.previous %} (replaced {{ e.previous }}){% endif %}&#10;{% if e.current %}Still in use, {{ e.days }} day{{ '' if e.days == 1 else 's' }} so far{% else %}Replaced {{ e.replaced_on or '—' }}, in use {{ e.days }} day{{ '' if e.days == 1 else 's' }}{% endif %}">{{ e.version }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title-row">
+        <h2>Deployments in {{ r.year }}</h2>
+        <input type="search" id="rel-search" placeholder="Filter by app or version" aria-label="Filter deployments" class="rel-search">
+    </div>
+    <div class="table-scroll">
+    <table class="history-table rel-table">
+        <thead><tr><th>Deployed on</th><th>App</th><th>Version</th><th>Replaced</th><th>In use</th><th>Notes</th></tr></thead>
+        {% set ns = namespace(month='') %}
+        <tbody>
+        {% for e in r.entries %}
+            {% if e.deployed[5:7] != ns.month %}{% set ns.month = e.deployed[5:7] %}
+            <tr class="rel-month-row"><th colspan="6">{{ months[e.deployed[5:7]|int - 1] }} {{ r.year }}</th></tr>
+            {% endif %}
+            <tr data-search="{{ [e.app.name, e.app.vendor, e.version, e.previous]|join(' ')|lower }}" class="{{ 'current' if e.current }}">
+                <td>{{ e.deployed }}</td>
+                <td><a href="{{ url_for('mac_apps.detail', app_id=e.app.id) }}">{{ e.app.name }}</a></td>
+                <td><b>{{ e.version }}</b>{% if e.current %} <span class="status-pill v-Deployed">Current</span>{% endif %}</td>
+                <td>{% if e.previous %}{{ e.previous }}{% else %}<span class="muted">first recorded</span>{% endif %}</td>
+                <td>{{ e.days }} day{{ '' if e.days == 1 else 's' }}{% if e.current %} <span class="muted">so far</span>{% endif %}</td>
+                <td class="mac-note-cell">{{ e.notes }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="muted hint" id="rel-none" hidden>No deployments match.</p>
+</div>
+{% endif %}
+
+<div class="rel-tip" id="rel-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+    const tip = document.getElementById("rel-tip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+        el.addEventListener("pointerenter", () => { tip.textContent = el.dataset.tip; tip.hidden = false; });
+        el.addEventListener("pointermove", (ev) => {
+            const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+            tip.style.left = x + "px"; tip.style.top = (ev.clientY + 16) + "px";
+        });
+        el.addEventListener("pointerleave", () => { tip.hidden = true; });
+    });
+    const q = document.getElementById("rel-search");
+    if (!q) return;
+    const rows = document.querySelectorAll(".rel-table tbody tr[data-search]");
+    q.addEventListener("input", () => {
+        const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let shown = 0;
+        rows.forEach((tr) => { const ok = words.every((w) => tr.dataset.search.includes(w)); tr.hidden = !ok; shown += ok; });
+        document.querySelectorAll(".rel-month-row").forEach((h) => {
+            let n = h.nextElementSibling, any = false;
+            while (n && !n.classList.contains("rel-month-row")) { any = any || !n.hidden; n = n.nextElementSibling; }
+            h.hidden = !any;
+        });
+        document.getElementById("rel-none").hidden = shown > 0;
+    });
+})();
+</script>
+{% endblock %}

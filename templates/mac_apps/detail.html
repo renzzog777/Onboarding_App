@@ -88,7 +88,10 @@
 </div>
 
 <div class="card">
-    <h2>Update history</h2>
+    <div class="card-title-row">
+        <h2>Update history</h2>
+        <a href="{{ url_for('mac_apps.releases') }}">All apps by year</a>
+    </div>
     <p class="muted hint">Each version that was rolled out: when it was deployed, when it was replaced and how long it was in use. Dates come from the versions above; use Edit to correct old ones.</p>
     {% if history %}
     <div class="table-scroll">
