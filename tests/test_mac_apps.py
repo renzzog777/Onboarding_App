@@ -1,6 +1,8 @@
 """Apps Version Control: a hand-kept catalog of the apps managed in Jamf, their
 versions (Testing -> Approved -> Deployed, On hold, Deprecated) and a log
 of every change."""
+import re
+
 import pytest
 
 import app as app_module
@@ -21,12 +23,23 @@ def it():
     c = app_module.app.test_client()
     with c.session_transaction() as s:
         s["is_admin"] = True
+    post = c.post
+
+    def post_with_deployer(url, data=None, **kw):
+        # Deployed by is required for deployed versions: the add/edit version
+        # forms in these tests fill it unless the test sets it (or tests it).
+        if data is not None and re.fullmatch(r"/it/apps/\d+/versions(/\d+)?", url) and "version" in data:
+            data = {"deployed_by": "Tester", **data}
+        return post(url, data=data, **kw)
+
+    c.post = post_with_deployer
     return c
 
 
 def add_app(it, name="Microsoft Teams", **extra):
     data = {"name": name, "vendor": "Microsoft", "category": "Communication",
-            "bundle_id": "com.microsoft.teams2", "deployment": "Jamf App Installers", **extra}
+            "bundle_id": "com.microsoft.teams2", "deployment": "Jamf App Installers",
+            "first_deployed_by": "Tester", **extra}
     return it.post("/it/apps", data=data)
 
 
@@ -317,3 +330,31 @@ def test_version_notes_move_to_deployed_by(it):
     db.init_db()  # runs once only
     with db.get_conn() as conn:
         assert tuple(conn.execute("SELECT deployed_by, notes FROM mac_app_versions").fetchone()) == ("Renzzo", "")
+
+
+def test_deployed_by_is_required_once_deployed(it):
+    r = add_app(it, first_version="1.0", first_deployed_by="")
+    assert r.status_code == 400 and mac_apps.DEPLOYED_BY_REQUIRED in r.data.decode()
+    assert 'name="first_version" value="1.0"' in r.data.decode()  # the form keeps what was typed
+    add_app(it, first_version="1.0", first_status="Testing", first_deployed_by="")  # not deployed: optional
+    i = app_id()
+    assert versions(i) == {"1.0": "Testing"}
+    # add form: needed for Deployed, or any status with a Deployed on date
+    for data in ({"version": "2.0", "status": "Deployed"},
+                 {"version": "2.0", "status": "Deprecated", "deployed_date": "2026-01-02"}):
+        r = it.post(f"/it/apps/{i}/versions", data={**data, "deployed_by": " "})
+        assert r.status_code == 400 and mac_apps.DEPLOYED_BY_REQUIRED in r.data.decode()
+    assert it.post(f"/it/apps/{i}/versions", data={"version": "2.0", "status": "Approved",
+                                                   "deployed_by": ""}).status_code == 302
+    # status drop-down: Deployed without a name is refused, with one (the page asks for it) it works
+    r = it.post(f"/it/apps/{i}/versions/{vid('1.0')}", data={"status": "Deployed"})
+    assert r.status_code == 400 and versions(i)["1.0"] == "Testing"
+    it.post(f"/it/apps/{i}/versions/{vid('1.0')}", data={"status": "Deployed", "deployed_by": "Renzzo"})
+    assert versions(i)["1.0"] == "Deployed"
+    # other status changes never ask for it, even on old versions without a name
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mac_app_versions SET deployed_by = ''")
+    it.post(f"/it/apps/{i}/versions/{vid('1.0')}", data={"status": "Deprecated"})
+    assert versions(i)["1.0"] == "Deprecated"
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "data-deployed-by" in page and "js/mac_apps.js" in page

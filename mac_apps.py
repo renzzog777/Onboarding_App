@@ -96,11 +96,22 @@ def _app_problem(data, app_id=None):
     return None
 
 
-def _version_problem(data, app_id, version_id=None):
+DEPLOYED_BY_REQUIRED = "Enter who deployed the version (Deployed by)."
+
+
+def needs_deployed_by(status, deployed_date, full_form=True):
+    """Deployed by is required for a version that is rolled out: marked
+    Deployed, or saved from the add/edit form with a Deployed on date."""
+    return status == "Deployed" or bool(full_form and deployed_date)
+
+
+def _version_problem(data, app_id, version_id=None, full_form=True):
     if not data["version"]:
         return "The version number is required."
     if data["status"] not in STATUSES:
         return "Choose a status from the list."
+    if not data["deployed_by"] and needs_deployed_by(data["status"], data["deployed_date"], full_form):
+        return DEPLOYED_BY_REQUIRED
     if any(len(v) > MAX_TEXT for v in data.values()):
         return "A field is too long."
     for f in ("release_date", "deployed_date", "retired_date"):
@@ -299,9 +310,17 @@ def index(error=None, form=None, status=200):
 @bp.post("")
 def create():
     data = _clean(request.form, APP_FIELDS)
+    first = _clean(request.form, ("first_version", "first_status", "first_deployed_by"))
+    if first["first_status"] not in STATUSES:
+        first["first_status"] = "Deployed"
     problem = _app_problem(data)
+    if not problem and first["first_version"] and not first["first_deployed_by"] \
+            and needs_deployed_by(first["first_status"], ""):
+        problem = DEPLOYED_BY_REQUIRED
+    if not problem and len(first["first_deployed_by"]) > 200:
+        problem = "A field is too long."
     if problem:
-        return index(error=problem, form=data, status=400)
+        return index(error=problem, form={**data, **first}, status=400)
     with db.get_conn() as conn:
         now = db._now()
         cur = conn.execute(
@@ -310,14 +329,15 @@ def create():
             (*[data[f] for f in APP_FIELDS], now, now))
         app_id = cur.lastrowid
         _log(conn, app_id, data["name"], "App added")
-        first = _clean(request.form, ("first_version", "first_status"))
         if first["first_version"]:
-            status = first["first_status"] if first["first_status"] in STATUSES else "Deployed"
+            status = first["first_status"]
             conn.execute(
-                "INSERT INTO mac_app_versions (app_id, version, status, deployed_date, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (app_id, first["first_version"], status, _today() if status == "Deployed" else "", now, now))
-            _log(conn, app_id, data["name"], f"Version {first['first_version']} added as {status}")
+                "INSERT INTO mac_app_versions (app_id, version, status, deployed_date, deployed_by, created_at, "
+                "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (app_id, first["first_version"], status, _today() if status == "Deployed" else "",
+                 first["first_deployed_by"], now, now))
+            _log(conn, app_id, data["name"], f"Version {first['first_version']} added as {status}"
+                 + (f", deployed by {first['first_deployed_by']}" if first["first_deployed_by"] else ""))
     flash(f"Added “{data['name']}”.")
     return redirect(url_for(".detail", app_id=app_id))
 
@@ -419,7 +439,7 @@ def edit_version(app_id, version_id):
         data["retired_date"] = ""  # in use again
     elif old["status"] == "Deployed" and not data["retired_date"] and data["deployed_date"]:
         data["retired_date"] = max(_today(), data["deployed_date"])  # taken out of use today
-    problem = _version_problem(data, app_id, version_id)
+    problem = _version_problem(data, app_id, version_id, full_form="deployed_by" in request.form)
     if problem:
         return detail(app_id, error=problem, status=400)
     changed = [f for f in VERSION_FIELDS if data[f] != old[f]]

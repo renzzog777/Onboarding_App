@@ -185,6 +185,13 @@ def read_file(path):
         if not r["version"] and (r["deployed_date"] or r["release_date"]):
             r["warnings"].append("dates ignored: there is no version on this row")
         rows.append(r)
+    missing = [r["row"] for r in rows if r["version"] and not r["deployed_by"]
+               and ma.needs_deployed_by(r["status"], r["deployed_date"])]
+    if missing:
+        shown = ", ".join(map(str, missing[:15])) + ("…" if len(missing) > 15 else "")
+        raise ImportError_(f"“Deployed by” is missing on row{'s' * (len(missing) > 1)} {shown}. It is required "
+                           f"for every deployed version (status Deployed or empty, or a Deployed on date). "
+                           f"If the sheet has no such column, add one named “Deployed by”.")
     return {"sheet": sheet, "columns": sorted(set(cols.values()), key=list(HEADERS).index),
             "rows": rows, "skipped": skipped}
 

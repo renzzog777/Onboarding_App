@@ -60,8 +60,11 @@
             </label>
             <label>Its status
                 <select name="first_status">
-                    {% for s in statuses %}<option {{ 'selected' if s == 'Deployed' }}>{{ s }}</option>{% endfor %}
+                    {% for s in statuses %}<option {{ 'selected' if s == form.get('first_status', 'Deployed') }}>{{ s }}</option>{% endfor %}
                 </select>
+            </label>
+            <label>Deployed by <span class="muted needs-by-hint">(required when Deployed)</span>
+                <input type="text" name="first_deployed_by" value="{{ form.get('first_deployed_by', '') }}" maxlength="200" placeholder="Who rolled it out" data-deployed-by>
             </label>
         </div>
         {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -108,6 +111,7 @@
     </div>
     <p class="muted hint" id="mac-none" hidden>No apps match.</p>
 </div>
+<script src="{{ url_for('static', filename='js/mac_apps.js') }}"></script>
 <script>
 (function () {
     const q = document.getElementById("mac-search"), f = document.getElementById("mac-filter");

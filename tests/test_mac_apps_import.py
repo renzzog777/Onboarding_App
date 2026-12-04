@@ -41,13 +41,13 @@ def xlsx(rows, title_rows=()):
 
 
 SHEET = xlsx([
-    ["Application", "Publisher", "Current version", "Deployed via", "Status", "Deployed on", "Comments"],
-    ["Google Chrome", "Google", "130.0", "Patch Management", "Deprecated", datetime(2026, 10, 1), "auto-update"],
-    ["Google Chrome", "", "131.0.6778", "", "Production", "15/11/2026", ""],
-    ["Zoom", "Zoom", 6.2, "self-service", "pilot", "03/04/2026", ""],
-    [None, None, None, None, None, None, None],
-    ["", "Nobody", "1.0", "", "", "", ""],
-    ["Slack", "", "", "Carrier pigeon", "", "", ""],
+    ["Application", "Publisher", "Current version", "Deployed via", "Status", "Deployed on", "Comments", "Deployed by"],
+    ["Google Chrome", "Google", "130.0", "Patch Management", "Deprecated", datetime(2026, 10, 1), "auto-update", "Ana"],
+    ["Google Chrome", "", "131.0.6778", "", "Production", "15/11/2026", "", "Ana"],
+    ["Zoom", "Zoom", 6.2, "self-service", "pilot", "03/04/2026", "", "Ana"],
+    [None, None, None, None, None, None, None, None],
+    ["", "Nobody", "1.0", "", "", "", "", ""],
+    ["Slack", "", "", "Carrier pigeon", "", "", "", ""],
 ], title_rows=[["IT apps list"], []])
 
 
@@ -103,10 +103,11 @@ def test_preview_saves_nothing_then_import(it):
 
 def test_existing_apps_are_updated_never_erased(it):
     it.post("/it/apps", data={"name": "Zoom", "vendor": "Zoom Video", "category": "", "deployment": "Jamf policy",
-                              "notes": "keep me", "first_version": "6.1", "first_status": "Deployed"})
-    data = xlsx([["App name", "Vendor", "Category", "Version", "Status", "Notes", "Deployment"],
-                 ["zoom", "", "Communication", "6.1", "Deployed", "other notes", ""],
-                 ["ZOOM", "", "", "6.3", "", "", ""]])
+                              "notes": "keep me", "first_version": "6.1", "first_status": "Deployed",
+                              "first_deployed_by": "Ana"})
+    data = xlsx([["App name", "Vendor", "Category", "Version", "Status", "Notes", "Deployment", "Deployed by"],
+                 ["zoom", "", "Communication", "6.1", "Deployed", "other notes", "", "Ana"],
+                 ["ZOOM", "", "", "6.3", "", "", "", "Ana"]])
     page = preview(it, data).data.decode()
     assert "1</b><span>apps updated" in page and "6.1 already listed" in page
     assert "the app already has notes; they were kept" in page
@@ -123,7 +124,7 @@ def test_existing_apps_are_updated_never_erased(it):
 
 
 def test_csv_and_bad_files(it):
-    csv = "Name,Version,Release date\nFirefox,133.0,2026-11-26\n".encode()
+    csv = "Name,Version,Release date,Deployed by\nFirefox,133.0,2026-11-26,Ana\n".encode()
     page = preview(it, csv, "apps.csv").data.decode()
     it.post(f"/it/apps/import/{token_of(page)}")
     with db.get_conn() as conn:
@@ -169,3 +170,15 @@ def test_deployed_by_column(it):
     with db.get_conn() as conn:
         assert conn.execute("SELECT deployed_by FROM mac_app_versions").fetchone()[0] == "Renzzo"
     assert "Deployed by" in mac_apps_import.TEMPLATE_HEADERS
+
+
+def test_deployed_by_required_in_import(it):
+    data = xlsx([["App name", "Version", "Status", "Deployed on", "Deployed by"],
+                 ["Zoom", "6.1", "", "", ""],                 # empty status = Deployed
+                 ["Zoom", "6.0", "Deprecated", "2026-01-05", ""],  # has a deployed date
+                 ["Slack", "4.4", "Testing", "", ""],         # not deployed: fine
+                 ["Teams", "24.1", "Deployed", "", "Ana"]])
+    r = preview(it, data)
+    assert r.status_code == 400 and "is missing on rows 2, 3. It is required" in r.data.decode()
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM mac_apps").fetchone()[0] == 0

@@ -29,7 +29,7 @@
         <li><b>Status</b>: {{ statuses|join(', ') }}. If empty, the version is imported as Deployed.</li>
         <li><b>Several rows for the same app</b> (one per version) build its version history: the deployed versions are applied oldest first, so the Update history fills in.</li>
         <li>Apps that already exist (same name) are <b>updated</b>: filled cells replace vendor, bundle ID, category and deployment; notes are only added if the app has none. <b>Empty cells never erase anything</b>, and versions already listed are left as they are.</li>
-        <li><b>Notes</b> are about the app; <b>Deployed by</b> is the person who rolled out that row's version.</li>
+        <li><b>Deployed by</b>, the person who rolled out that row's version, is <b>required</b> for every deployed version (status Deployed or empty, or with a Deployed on date). <b>Notes</b> are about the app.</li>
         <li>Dates as Excel dates or like 2026-12-31. Type versions as text in Excel, otherwise 24.10 becomes 24.1 (the template does this for you).</li>
     </ul>
 </div>
