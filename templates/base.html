@@ -37,7 +37,10 @@
                         <a href="{{ url_for('automations.index') }}">Automations</a>
                         <a href="{{ url_for('ping_monitor.index') }}">Ping Monitor</a>
                         <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a>
+                        <a href="{{ url_for('users.index') }}">IT Users</a>
                         <hr>
+                        <span class="nav-menu-user">{{ session.get('user_full_name') or session.get('username') }}</span>
+                        {% if not session.get('bootstrap') %}<a href="{{ url_for('users.change_password') }}">Change my password</a>{% endif %}
                         <a href="{{ url_for('admin_logout') }}">Log Out</a>
                     </div>
                 </div>

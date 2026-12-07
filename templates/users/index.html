@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}IT Users{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / IT Users</p>
+<h1>IT Users</h1>
+<p class="muted">The accounts that can open the IT Workspace. The advisors' pages (Onboarding Tests, Chat Bot) stay open to everyone and need no account.</p>
+
+{% if bootstrap %}
+<p class="flash-note">You're logged in with the setup password. Create your own account first: after that the setup password stops working and everyone logs in with a username.</p>
+{% endif %}
+{% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if temp %}
+<div class="card temp-password" role="status">
+    <h2>{{ 'Account created' if temp.new else 'Password reset' }}: {{ temp.username }}</h2>
+    <p>Temporary password: <code class="temp-password-value">{{ temp.password }}</code></p>
+    <p class="muted hint">Shown only this once: give it to {{ temp.username }} in person or over a private channel. They choose their own password when they log in.</p>
+</div>
+{% endif %}
+
+<details class="card add-card" {{ 'open' if bootstrap or (error and form.get('username') is not none) or not users }}>
+    <summary><h2>Add an account</h2></summary>
+    <form method="POST" action="{{ url_for('users.create') }}" autocomplete="off">
+        <div class="form-grid">
+            <label>Username
+                <input type="text" name="username" value="{{ form.get('username', '') }}" required maxlength="40"
+                       placeholder="jsmith" autocapitalize="none" spellcheck="false">
+            </label>
+            <label>Full name
+                <input type="text" name="full_name" value="{{ form.get('full_name', '') }}" required maxlength="100" placeholder="Jane Smith">
+            </label>
+        </div>
+        <div class="form-grid">
+            <label>Password <span class="muted">(leave blank to generate one)</span>
+                <input type="password" name="password" minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+            </label>
+            <label>Confirm password
+                <input type="password" name="confirm" maxlength="200" autocomplete="new-password">
+            </label>
+        </div>
+        <div class="checkbox-row">
+            <input type="checkbox" id="must_change" name="must_change" value="1" {{ 'checked' if not form or form.get('must_change') }}>
+            <label for="must_change">Must choose a new password at first login</label>
+        </div>
+        <p class="muted hint">Passwords need at least {{ min_password }} characters. A generated password always has to be changed at first login.</p>
+        <button type="submit">Add account</button>
+    </form>
+</details>
+
+<div class="card">
+    <h2>Accounts</h2>
+    <div class="table-scroll">
+    <table class="history-table users-table">
+        <thead><tr><th>Username</th><th>Full name</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+        {% for u in users %}
+            <tr>
+                <td><b>{{ u.username }}</b>{% if u.id == me %} <span class="muted">(you)</span>{% endif %}</td>
+                <td>{{ u.full_name }}</td>
+                <td>
+                    {% if not u.active %}<span class="status-pill v-Deprecated">Disabled</span>
+                    {% elif u.must_change_password %}<span class="status-pill v-Testing">Must set password</span>
+                    {% else %}<span class="status-pill v-Deployed">Active</span>{% endif %}
+                    {% if u.locked_until and u.locked_until > now_iso %}<span class="status-pill v-On-hold">Locked</span>{% endif %}
+                </td>
+                <td>{{ u.last_login[:16].replace('T', ' ') ~ ' UTC' if u.last_login else '—' }}</td>
+                <td>{{ u.created_at[:10] }}{% if u.created_by %} <span class="muted">by {{ u.created_by }}</span>{% endif %}</td>
+                <td class="row-actions">
+                    <a href="{{ url_for('users.edit', user_id=u.id) }}">Edit</a>
+                    {% if u.id != me %}
+                    &middot;
+                    <details class="row-edit">
+                        <summary>Reset password</summary>
+                        <form method="POST" action="{{ url_for('users.reset', user_id=u.id) }}" autocomplete="off">
+                            <label>New password <span class="muted">(blank = generate)</span>
+                                <input type="password" name="password" minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+                            </label>
+                            <label>Confirm <input type="password" name="confirm" maxlength="200" autocomplete="new-password"></label>
+                            <p class="muted hint">Logs {{ u.username }} out and makes them choose a new password at their next login.</p>
+                            <button type="submit" class="small-btn">Reset password</button>
+                        </form>
+                    </details>
+                    &middot;
+                    <form method="POST" action="{{ url_for('users.delete', user_id=u.id) }}" class="inline-form"
+                          onsubmit="return confirm('Remove the account {{ u.username|e }} ({{ u.full_name|e }})? They will no longer be able to open the IT Workspace.');">
+                        <button type="submit" class="secondary small-btn">Remove</button>
+                    </form>
+                    {% else %}
+                    &middot; <a href="{{ url_for('users.change_password') }}">Change my password</a>
+                    {% endif %}
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6" class="muted">No accounts yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Account activity</h2>
+    <ul class="mac-log">
+    {% for e in log %}
+        <li><span class="muted">{{ e.ts[:16].replace('T', ' ') }} UTC</span> <b>{{ e.actor }}</b> · {{ e.username }}: {{ e.message }}</li>
+    {% else %}
+        <li class="muted">Nothing yet.</li>
+    {% endfor %}
+    </ul>
+</div>
+{% endblock %}

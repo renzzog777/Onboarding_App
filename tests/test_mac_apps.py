@@ -1,6 +1,7 @@
 """Apps Version Control: a hand-kept catalog of the apps managed in Jamf, their
 versions (Testing -> Approved -> Deployed, On hold, Deprecated) and a log
 of every change."""
+import it_login  # noqa: E402
 import re
 
 import pytest
@@ -22,7 +23,7 @@ def clean():
 def it():
     c = app_module.app.test_client()
     with c.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     post = c.post
 
     def post_with_deployer(url, data=None, **kw):

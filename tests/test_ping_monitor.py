@@ -2,6 +2,7 @@
 login), reading the history database and live status written by the
 monitor service (pingmon.monitor), whose core logic is tested here with
 fake pings."""
+import it_login  # noqa: E402
 import json
 import os
 import sqlite3
@@ -31,7 +32,7 @@ def clean():
 def it():
     c = app_module.app.test_client()
     with c.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     return c
 
 
@@ -58,7 +59,7 @@ def test_page_tile_and_menu(it):
     assert '<iframe class="ping-frame"' in page and 'src="/it/ping/view/"' in page and 'scrolling="no"' in page
     assert 'class="container container-wide"' in page and "new win.ResizeObserver" in page
     ws = it.get("/it").data.decode()
-    assert 'class="home-menu workspace-grid"' in ws and ws.count('class="home-tile"') == 7
+    assert 'class="home-menu workspace-grid"' in ws and ws.count('class="home-tile"') == 8
     assert 'class="home-tile" href="/it/ping"' in ws and '<a href="/it/ping">Ping Monitor</a>' in ws
 
 

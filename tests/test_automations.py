@@ -1,4 +1,5 @@
 """Automations > Maestro: admin-only, reads both rosters, keeps each run."""
+import it_login  # noqa: E402
 import io
 import os
 
@@ -28,7 +29,7 @@ def client():
 @pytest.fixture
 def admin(client):
     with client.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     return client
 
 

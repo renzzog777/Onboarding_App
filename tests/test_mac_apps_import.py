@@ -1,4 +1,5 @@
 """Apps Version Control: Excel import (upload -> preview -> confirm)."""
+import it_login  # noqa: E402
 import io
 import os
 from datetime import datetime
@@ -24,7 +25,7 @@ def clean():
 def it():
     c = app_module.app.test_client()
     with c.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     return c
 
 

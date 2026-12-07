@@ -113,6 +113,36 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_mac_app_log_app ON mac_app_log (app_id, ts);
         """
     )
+    # IT Workspace user accounts (users.py). The advisors' pages need no login.
+    # session_version goes up when a password is reset or an account is
+    # disabled, which logs that account out of every open browser.
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS it_users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            full_name TEXT NOT NULL DEFAULT '',
+            password_hash TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 1,
+            session_version INTEGER NOT NULL DEFAULT 1,
+            failed_logins INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT NOT NULL DEFAULT '',
+            last_login TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            created_by TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_it_users_username ON it_users (username COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS it_user_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            username TEXT NOT NULL,
+            message TEXT NOT NULL
+        );
+        """
+    )
     # Lightweight migration for databases created before the thumbnail
     # column existed - CREATE TABLE IF NOT EXISTS above won't add it to an
     # already-existing table, so add it here and ignore the error if it's

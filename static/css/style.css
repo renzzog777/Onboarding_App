@@ -1020,3 +1020,9 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .mac-tools li + li { border-top: 1px solid var(--border); }
 .mac-tools li a { font-weight: 600; }
 .mac-tools li span { display: block; color: var(--muted); font-size: 0.8125rem; }
+
+/* ---------- IT Users ---------- */
+.nav-menu-user { display: block; padding: var(--space-2) var(--space-3); color: var(--muted); font-size: 0.8125rem; }
+.temp-password { border-left: 3px solid var(--warn); }
+.temp-password-value { font-size: 1.25rem; letter-spacing: 0.05em; user-select: all; padding: 2px 8px; background: var(--card-raised); border-radius: var(--radius-sm, 4px); }
+.users-table .status-pill + .status-pill { margin-left: var(--space-1, 4px); }
