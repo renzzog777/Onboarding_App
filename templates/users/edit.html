@@ -4,7 +4,7 @@
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('users.index') }}">IT Users</a> / {{ user.username }}</p>
 <div class="card">
     <h1>Edit account</h1>
-    <form method="POST" autocomplete="off">
+    <form method="POST" autocomplete="off">{{ csrf_field() }}
         <label for="username">Username</label>
         <input type="text" id="username" name="username" value="{{ user.username }}" required maxlength="40" autocapitalize="none" spellcheck="false">
         <label for="full_name">Full name</label>

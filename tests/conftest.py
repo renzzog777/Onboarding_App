@@ -44,3 +44,7 @@ import chatbot  # noqa: E402
 chatbot.DATA_DIR = os.path.join(_TMP, "data")
 chatbot.RATE_DB = os.path.join(chatbot.DATA_DIR, "chatbot_ratelimit.db")
 os.makedirs(chatbot.DATA_DIR, exist_ok=True)
+
+# Most tests post forms without a CSRF token; tests/test_csrf.py turns the
+# check back on.
+app.app.config["CSRF_DISABLED"] = True

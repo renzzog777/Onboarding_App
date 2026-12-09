@@ -25,7 +25,7 @@
 
 <details class="card add-card" {{ 'open' if bootstrap or (error and form.get('username') is not none) or not users }}>
     <summary><h2>Add an account</h2></summary>
-    <form method="POST" action="{{ url_for('users.create') }}" autocomplete="off">
+    <form method="POST" action="{{ url_for('users.create') }}" autocomplete="off">{{ csrf_field() }}
         <div class="form-grid">
             <label>Username
                 <input type="text" name="username" value="{{ form.get('username', '') }}" required maxlength="40"
@@ -81,7 +81,7 @@
                     &middot;
                     {% if u.email %}
                     <form method="POST" action="{{ url_for('users.reset', user_id=u.id) }}" class="inline-form"
-                          onsubmit="return confirm('Reset the password of {{ u.username|e }}? A temporary password is emailed to {{ u.email|e }}, and {{ u.username|e }} is logged out and chooses a new password at the next login.');">
+                          onsubmit="return confirm('Reset the password of {{ u.username|e }}? A temporary password is emailed to {{ u.email|e }}, and {{ u.username|e }} is logged out and chooses a new password at the next login.');">{{ csrf_field() }}
                         <button type="submit" class="secondary small-btn">Reset password</button>
                     </form>
                     {% else %}
@@ -89,7 +89,7 @@
                     {% endif %}
                     &middot;
                     <form method="POST" action="{{ url_for('users.delete', user_id=u.id) }}" class="inline-form"
-                          onsubmit="return confirm('Remove the account {{ u.username|e }} ({{ u.full_name|e }})? They will no longer be able to open the IT Workspace.');">
+                          onsubmit="return confirm('Remove the account {{ u.username|e }} ({{ u.full_name|e }})? They will no longer be able to open the IT Workspace.');">{{ csrf_field() }}
                         <button type="submit" class="secondary small-btn">Remove</button>
                     </form>
                     {% else %}

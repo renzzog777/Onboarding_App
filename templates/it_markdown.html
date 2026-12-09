@@ -22,7 +22,7 @@
     {% if kb and kb['error'] %}<p class="error">{{ kb['error'] }}</p>{% endif %}
     {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 
-    <form method="POST">
+    <form method="POST">{{ csrf_field() }}
         <label for="markdown">Markdown</label>
         {% if markdown is none %}
             <p class="muted hint">No Markdown yet{% if kb and kb['status'] in ('pending', 'processing') %} (it is being generated){% endif %}. For a scanned PDF you can type or paste its text here.</p>
@@ -32,7 +32,7 @@
         <button type="submit">Save and re-index</button>
     </form>
     <form method="POST" action="{{ url_for('it_knowledge.reindex', doc_id=doc['id']) }}" class="inline-form"
-          onsubmit="return confirm('Start over from the uploaded file? Your edits to the Markdown will be discarded.');">
+          onsubmit="return confirm('Start over from the uploaded file? Your edits to the Markdown will be discarded.');">{{ csrf_field() }}
         <input type="hidden" name="from_source" value="1">
         <input type="hidden" name="next" value="markdown">
         <button type="submit" class="secondary">{{ 'Re-convert from PDF' if doc['file_type'] == 'pdf' else 'Revert to the uploaded file' }}</button>

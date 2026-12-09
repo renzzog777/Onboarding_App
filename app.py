@@ -40,6 +40,7 @@ import chatbot
 import it_knowledge
 import mac_apps
 import users
+import csrf
 import pingmon.web as ping_monitor
 import database as db
 import network_lookup
@@ -90,6 +91,7 @@ def _load_or_create_secret_key():
 
 app = Flask(__name__)
 app.secret_key = _load_or_create_secret_key()
+csrf.init_app(app)  # forms and fetch() POSTs must carry the session token
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100MB, for PDF uploads
 
 # The app runs behind Nginx (see deploy/nginx.conf), which sets

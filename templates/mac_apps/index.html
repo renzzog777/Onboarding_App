@@ -59,7 +59,7 @@
 
 <details class="card add-card" {{ 'open' if error or not rows }}>
     <summary><h2>Add an app</h2></summary>
-    <form method="POST" action="{{ url_for('mac_apps.create') }}">
+    <form method="POST" action="{{ url_for('mac_apps.create') }}">{{ csrf_field() }}
         {{ app_fields(deployments, form) }}
         <div class="form-grid">
             <label>Current version <span class="muted">(optional)</span>

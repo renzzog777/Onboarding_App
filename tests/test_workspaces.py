@@ -78,3 +78,15 @@ def test_top_menus_are_two_dropdowns():
     it_menu = re.search(r'Show the IT Workspace menu.*?</div>', page, re.S).group(0)
     assert 'href="/it"' not in it_menu and "Manage Advisors Knowledge" in it_menu
     assert page.count('class="nav-menu"') == 2
+
+
+def test_databases_use_wal_and_wait_for_writers():
+    import database
+    from pingmon import common
+    database.init_db()
+    conn = database.get_conn()
+    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    conn.close()
+    ping = common.connect()
+    assert ping.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    ping.close()
