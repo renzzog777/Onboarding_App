@@ -15,7 +15,7 @@
 </div>
 {% if parsed.skipped %}<p class="flash-note">Skipped row{{ '' if parsed.skipped|length == 1 else 's' }} {{ parsed.skipped|join(', ') }}: no app name.</p>{% endif %}
 
-<form method="POST" action="{{ url_for('mac_apps.import_apply', token=token) }}" class="import-confirm">
+<form method="POST" action="{{ url_for('mac_apps.import_apply', token=token) }}" class="import-confirm">{{ csrf_field() }}
     {% if counts['new'] or counts['update'] %}
     <button type="submit">Import {{ counts['new'] + counts['update'] }} app{{ '' if counts['new'] + counts['update'] == 1 else 's' }}</button>
     {% else %}

@@ -14,6 +14,71 @@
     <div><b>{{ counts.none }}</b><span>with no deployed version</span></div>
 </div>
 
+{% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
+
+<div class="card">
+    <h2>Catalog</h2>
+    {% if rows %}
+    <div class="search-row">
+        <input type="search" id="mac-search" placeholder="Filter by app, vendor, category, bundle ID or version" aria-label="Filter apps">
+        <select id="mac-filter" aria-label="Show">
+            <option value="">All apps</option>
+            <option value="pending">Newer version in progress</option>
+            <option value="On hold">On hold</option>
+            <option value="none">No deployed version</option>
+        </select>
+    </div>
+    {% endif %}
+    <div class="table-scroll">
+    <table class="history-table mac-table">
+        <thead>
+            <tr><th>App</th><th>Category</th><th>Deployment</th><th>Deployed version</th><th>Next version</th><th>Last change</th></tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+            {% set a = r.app %}
+            <tr data-search="{{ [a.name, a.vendor, a.category, a.bundle_id, r.deployed.version if r.deployed else '', r.pending.version if r.pending else '']|join(' ')|lower }}"
+                data-state="{{ 'none' if not r.deployed else '' }} {{ 'pending' if r.pending else '' }} {{ r.pending.status if r.pending else '' }}">
+                <td><a href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
+                    {% if a.vendor %}<br><span class="muted hint">{{ a.vendor }}</span>{% endif %}
+                    {% if r.deployed %}<br><a class="mac-timeline-link" href="{{ url_for('mac_apps.timeline', app_id=a.id) }}">Timeline</a>{% endif %}</td>
+                <td>{{ a.category or '' }}</td>
+                <td>{{ a.deployment or '' }}</td>
+                <td>{% if r.deployed %}<b>{{ r.deployed.version }}</b>{% if r.deployed.deployed_date %}<br><span class="muted hint">since {{ r.deployed.deployed_date }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}</td>
+                <td>{% if r.pending %}{{ r.pending.version }} {{ pill(r.pending.status) }}{% endif %}</td>
+                <td><span class="muted">{{ a.updated_at[:10] }}</span></td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6" class="muted">No apps yet. Add the first one below, or <a href="{{ url_for('mac_apps.import_page') }}">import a spreadsheet</a>.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="muted hint" id="mac-none" hidden>No apps match.</p>
+</div>
+
+<details class="card add-card" {{ 'open' if error or not rows }}>
+    <summary><h2>Add an app</h2></summary>
+    <form method="POST" action="{{ url_for('mac_apps.create') }}">{{ csrf_field() }}
+        {{ app_fields(deployments, form) }}
+        <div class="form-grid">
+            <label>Current version <span class="muted">(optional)</span>
+                <input type="text" name="first_version" value="{{ form.get('first_version', '') }}" maxlength="100" placeholder="24.10.1">
+            </label>
+            <label>Its status
+                <select name="first_status">
+                    {% for s in statuses %}<option {{ 'selected' if s == form.get('first_status', 'Deployed') }}>{{ s }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Deployed by <span class="muted needs-by-hint">(required when Deployed)</span>
+                <input type="text" name="first_deployed_by" value="{{ form.get('first_deployed_by', '') }}" maxlength="200" placeholder="Who rolled it out" data-deployed-by>
+            </label>
+        </div>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <button type="submit">Add app</button>
+    </form>
+</details>
+
 <div class="mac-tools">
     <section aria-labelledby="tools-history">
         <h2 id="tools-history">History</h2>
@@ -46,70 +111,6 @@
                 <span>The full log of changes</span></li>
         </ul>
     </section>
-</div>
-
-{% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
-
-<details class="card add-card" {{ 'open' if error or not rows }}>
-    <summary><h2>Add an app</h2></summary>
-    <form method="POST" action="{{ url_for('mac_apps.create') }}">
-        {{ app_fields(deployments, form) }}
-        <div class="form-grid">
-            <label>Current version <span class="muted">(optional)</span>
-                <input type="text" name="first_version" value="{{ form.get('first_version', '') }}" maxlength="100" placeholder="24.10.1">
-            </label>
-            <label>Its status
-                <select name="first_status">
-                    {% for s in statuses %}<option {{ 'selected' if s == form.get('first_status', 'Deployed') }}>{{ s }}</option>{% endfor %}
-                </select>
-            </label>
-            <label>Deployed by <span class="muted needs-by-hint">(required when Deployed)</span>
-                <input type="text" name="first_deployed_by" value="{{ form.get('first_deployed_by', '') }}" maxlength="200" placeholder="Who rolled it out" data-deployed-by>
-            </label>
-        </div>
-        {% if error %}<p class="error">{{ error }}</p>{% endif %}
-        <button type="submit">Add app</button>
-    </form>
-</details>
-
-<div class="card">
-    <h2>Catalog</h2>
-    {% if rows %}
-    <div class="search-row">
-        <input type="search" id="mac-search" placeholder="Filter by app, vendor, category, bundle ID or version" aria-label="Filter apps">
-        <select id="mac-filter" aria-label="Show">
-            <option value="">All apps</option>
-            <option value="pending">Newer version in progress</option>
-            <option value="On hold">On hold</option>
-            <option value="none">No deployed version</option>
-        </select>
-    </div>
-    {% endif %}
-    <div class="table-scroll">
-    <table class="history-table mac-table">
-        <thead>
-            <tr><th>App</th><th>Category</th><th>Deployment</th><th>Deployed version</th><th>Next version</th><th>Last change</th></tr>
-        </thead>
-        <tbody>
-        {% for r in rows %}
-            {% set a = r.app %}
-            <tr data-search="{{ [a.name, a.vendor, a.category, a.bundle_id, r.deployed.version if r.deployed else '', r.pending.version if r.pending else '']|join(' ')|lower }}"
-                data-state="{{ 'none' if not r.deployed else '' }} {{ 'pending' if r.pending else '' }} {{ r.pending.status if r.pending else '' }}">
-                <td><a href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
-                    {% if a.vendor %}<br><span class="muted hint">{{ a.vendor }}</span>{% endif %}</td>
-                <td>{{ a.category or '' }}</td>
-                <td>{{ a.deployment or '' }}</td>
-                <td>{% if r.deployed %}<b>{{ r.deployed.version }}</b>{% if r.deployed.deployed_date %}<br><span class="muted hint">since {{ r.deployed.deployed_date }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}</td>
-                <td>{% if r.pending %}{{ r.pending.version }} {{ pill(r.pending.status) }}{% endif %}</td>
-                <td><span class="muted">{{ a.updated_at[:10] }}</span></td>
-            </tr>
-        {% else %}
-            <tr><td colspan="6" class="muted">No apps yet. Add the first one above, or <a href="{{ url_for('mac_apps.import_page') }}">import a spreadsheet</a>.</td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    <p class="muted hint" id="mac-none" hidden>No apps match.</p>
 </div>
 <script src="{{ url_for('static', filename='js/mac_apps.js') }}"></script>
 <script>

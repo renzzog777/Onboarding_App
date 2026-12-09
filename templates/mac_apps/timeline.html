@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "mac_apps/_macros.html" import pill %}
+{% block title %}{{ app.name }} timeline - Apps Version Control{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / <a href="{{ url_for('mac_apps.detail', app_id=app.id) }}">{{ app.name }}</a> / Timeline</p>
+<div class="card-title-row">
+    <h1>{{ app.name }}: update timeline</h1>
+    <a class="btn secondary" href="{{ url_for('mac_apps.detail', app_id=app.id) }}">Back to {{ app.name }}</a>
+</div>
+<p class="muted">{{ [app.vendor, app.category, app.deployment]|select|join(' · ') or '' }}</p>
+
+{% if not t %}
+<div class="card">
+    <p class="muted">No version of {{ app.name }} has been deployed yet, so there is nothing to draw. Versions appear here once they are marked Deployed with a deployed date.</p>
+</div>
+{% else %}
+
+<div class="mac-stats">
+    <div><b>{{ t.current.v.version if t.current else '—' }}</b><span>{% if t.current %}in use for {{ t.current.days }} day{{ '' if t.current.days == 1 else 's' }}{% else %}no version deployed now{% endif %}</span></div>
+    <div><b>{{ t.updates }}</b><span>version{{ '' if t.updates == 1 else 's' }} deployed since {{ t.first }}</span></div>
+    <div><b>{{ t.avg_gap ~ ' days' if t.avg_gap is not none else '—' }}</b><span>average time between updates</span></div>
+    <div><b>{{ t.longest.v.version }}</b><span>longest in use: {{ t.longest.days }} day{{ '' if t.longest.days == 1 else 's' }}</span></div>
+</div>
+
+<div class="card">
+    <div class="card-title-row">
+        <h2>Timeline</h2>
+        <div class="rel-legend muted hint">
+            <span><i class="rel-key new"></i>Replaced</span>
+            <span><i class="rel-key current"></i>In use now</span>
+            <span><i class="rel-key today"></i>Today</span>
+        </div>
+    </div>
+    <p class="muted hint">One row per version, oldest at the top. Each bar runs from the day the version was deployed to the day it was replaced. Point at a bar for details.</p>
+    <div class="rel-timeline app-timeline">
+        <div class="rel-lane rel-axis">
+            <span></span>
+            <div class="rel-track">{% for k in t.ticks %}<span style="left: {{ k.left }}%">{{ k.name }}</span>{% endfor %}</div>
+        </div>
+        {% for l in t.lanes %}{% set v = l.v %}
+        <div class="rel-lane">
+            <span class="app-timeline-version"><b>{{ v.version }}</b></span>
+            <div class="rel-track">
+                {% for k in t.ticks %}<i class="rel-grid" style="left: {{ k.left }}%"></i>{% endfor %}
+                <i class="rel-today" style="left: {{ t.today_pct }}%"></i>
+                <span class="rel-seg {{ 'current' if l.current else 'new' }}" style="left: {{ l.left }}%; width: {{ l.width }}%"
+                      data-tip="{{ app.name }} {{ v.version }}&#10;Deployed {{ v.deployed_date }}{% if v.deployed_by %} by {{ v.deployed_by }}{% endif %}{% if l.previous %}&#10;Replaced {{ l.previous }}, {{ l.after }} day{{ '' if l.after == 1 else 's' }} after it{% endif %}&#10;{% if l.current %}In use now, {{ l.days }} day{{ '' if l.days == 1 else 's' }} so far{% elif l.open_ended %}Replaced date not recorded{% else %}Replaced {{ v.retired_date }}, in use {{ l.days }} day{{ '' if l.days == 1 else 's' }}{% endif %}"
+                      role="img" aria-label="{{ v.version }}: deployed {{ v.deployed_date }}, {% if l.current %}in use now{% else %}replaced {{ v.retired_date or 'date not recorded' }}{% endif %}"></span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h2>Milestones</h2>
+    <ol class="app-milestones">
+        {% if upcoming %}
+        <li class="upcoming">
+            <span class="app-milestone-dot"></span>
+            <div>
+                <b>Next:</b> {% for v in upcoming %}{{ v.version }} {{ pill(v.status) }}{{ ', ' if not loop.last }}{% endfor %}
+                <div class="muted hint">Not deployed yet.</div>
+            </div>
+        </li>
+        {% endif %}
+        {% for l in t.milestones %}{% set v = l.v %}
+        <li class="{{ 'current' if l.current }}">
+            <span class="app-milestone-dot"></span>
+            <div>
+                <span class="muted">{{ v.deployed_date }}</span> · <b>{{ v.version }}</b> deployed{% if v.deployed_by %} by {{ v.deployed_by }}{% endif %}
+                {% if l.current %}<span class="status-pill v-Deployed">Current</span>{% endif %}
+                <div class="muted hint">
+                    {% if l.previous %}Replaced {{ l.previous }} ({{ l.after }} day{{ '' if l.after == 1 else 's' }} after it was deployed){% else %}First version recorded{% endif %}
+                    · {% if l.current %}in use {{ l.days }} day{{ '' if l.days == 1 else 's' }} so far{% elif l.open_ended %}replaced date not recorded{% else %}in use {{ l.days }} day{{ '' if l.days == 1 else 's' }}, until {{ v.retired_date }}{% endif %}
+                </div>
+            </div>
+        </li>
+        {% endfor %}
+    </ol>
+</div>
+{% endif %}
+
+<div class="rel-tip" id="rel-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+    const tip = document.getElementById("rel-tip");
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+        el.addEventListener("pointerenter", () => { tip.textContent = el.dataset.tip; tip.hidden = false; });
+        el.addEventListener("pointermove", (ev) => {
+            const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+            tip.style.left = x + "px"; tip.style.top = (ev.clientY + 16) + "px";
+        });
+        el.addEventListener("pointerleave", () => { tip.hidden = true; });
+    });
+})();
+</script>
+{% endblock %}

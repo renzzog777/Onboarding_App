@@ -21,7 +21,7 @@
     <h1>Manage IT knowledge</h1>
     <p class="muted">Documents the <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> answers from: known issues and their solutions. They are only visible in the IT Workspace, never to advisors, and separate from the advisors' Chat Bot guides.</p>
 
-    <form method="POST" action="{{ url_for('it_knowledge.upload') }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ url_for('it_knowledge.upload') }}" enctype="multipart/form-data">{{ csrf_field() }}
         <label for="file">PDF or Markdown files</label>
         <input type="file" id="file" name="file" accept=".pdf,.md,.markdown,application/pdf,text/markdown" multiple required>
         <p class="muted hint">Select one or more files. PDFs are converted to Markdown automatically for better answers; .md files are used as they are (UTF-8, up to 1 MB). Each document is named after its file (VPN_Error_809.pdf becomes &ldquo;VPN Error 809&rdquo;).</p>
@@ -60,12 +60,12 @@
                     &middot; <a href="{{ url_for('it_knowledge.markdown', doc_id=d['id']) }}">Markdown</a>
                     {% if not k or k['status'] in ('failed', 'needs_ocr') %}
                     &middot;
-                    <form method="POST" action="{{ url_for('it_knowledge.reindex', doc_id=d['id']) }}" class="inline-form">
+                    <form method="POST" action="{{ url_for('it_knowledge.reindex', doc_id=d['id']) }}" class="inline-form">{{ csrf_field() }}
                         <button type="submit" class="secondary small-btn">{{ 'Index' if not k else 'Retry' }}</button>
                     </form>
                     {% endif %}
                     &middot;
-                    <form method="POST" action="{{ url_for('it_knowledge.delete', doc_id=d['id']) }}" class="inline-form" onsubmit="return confirm('Delete this document? Its file, Markdown and IT Assistant index are removed.');">
+                    <form method="POST" action="{{ url_for('it_knowledge.delete', doc_id=d['id']) }}" class="inline-form" onsubmit="return confirm('Delete this document? Its file, Markdown and IT Assistant index are removed.');">{{ csrf_field() }}
                         <button type="submit" class="secondary small-btn">Delete</button>
                     </form>
                 </td>

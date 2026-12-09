@@ -1,3 +1,24 @@
+// Every same-site POST/PUT/PATCH/DELETE made with fetch() carries the CSRF
+// token from <meta name="csrf-token"> (see csrf.py). Requests to other
+// sites are left alone.
+(function () {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (!meta || !window.fetch) return;
+    const send = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+        init = init || {};
+        const isRequest = typeof Request !== "undefined" && input instanceof Request;
+        const method = (init.method || (isRequest ? input.method : "GET")).toUpperCase();
+        const url = new URL(isRequest ? input.url : String(input), window.location.href);
+        if (url.origin === window.location.origin && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+            const headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+            headers.set("X-CSRF-Token", meta.content);
+            init = Object.assign({}, init, { headers: headers });
+        }
+        return send(input, init);
+    };
+})();
+
 async function saveTestResult(testType, sessionId, payload) {
     const res = await fetch(`/api/save-test/${testType}/${sessionId}`, {
         method: "POST",

@@ -54,7 +54,7 @@
                     {% endif %}
                 </td>
                 <td>
-                    <form method="POST" action="{{ url_for('delete_session', session_id=s['id']) }}" style="display:inline;" onsubmit="return confirm('Delete this report permanently? This also removes its PDF, snapshot, and recording files. This cannot be undone.');">
+                    <form method="POST" action="{{ url_for('delete_session', session_id=s['id']) }}" style="display:inline;" onsubmit="return confirm('Delete this report permanently? This also removes its PDF, snapshot, and recording files. This cannot be undone.');">{{ csrf_field() }}
                         <input type="hidden" name="q" value="{{ query }}">
                         <button type="submit" class="secondary" style="margin:0;padding:4px 10px;font-size:.78rem;">Delete</button>
                     </form>

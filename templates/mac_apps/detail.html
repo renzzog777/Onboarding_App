@@ -5,7 +5,10 @@
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / {{ app.name }}</p>
 {% set deployed = versions|selectattr('status', 'equalto', 'Deployed')|first %}
-<h1>{{ app.name }}</h1>
+<div class="card-title-row">
+    <h1>{{ app.name }}</h1>
+    <a class="btn secondary" href="{{ url_for('mac_apps.timeline', app_id=app.id) }}">View timeline</a>
+</div>
 <p class="muted">
     {{ [app.vendor, app.category, app.deployment]|select|join(' · ') or 'No details yet' }}
     {% if app.bundle_id %} · <code>{{ app.bundle_id }}</code>{% endif %}
@@ -20,7 +23,7 @@
     <h2>Versions</h2>
     <details class="add-card" {{ 'open' if open_form == 'version' or not versions }}>
         <summary><b>Add a version</b></summary>
-        <form method="POST" action="{{ url_for('mac_apps.add_version', app_id=app.id) }}">
+        <form method="POST" action="{{ url_for('mac_apps.add_version', app_id=app.id) }}">{{ csrf_field() }}
             <div class="form-grid">
                 <label>Version <span class="muted">(required)</span>
                     <input type="text" name="version" required maxlength="100" placeholder="24.10.1" value="{{ request.form.get('version', '') if open_form == 'version' else '' }}">
@@ -51,7 +54,7 @@
             <tr>
                 <td><b>{{ v.version }}</b></td>
                 <td>
-                    <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}" class="inline-form status-form">
+                    <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}" class="inline-form status-form">{{ csrf_field() }}
                         {{ pill(v.status) }}
                         <select name="status" aria-label="Change the status of {{ v.version }}" data-deployed-by-now="{{ v.deployed_by }}" data-version="{{ v.version }}">
                             {% for s in statuses %}<option {{ 'selected' if s == v.status }}>{{ s }}</option>{% endfor %}
@@ -64,7 +67,7 @@
                 <td class="row-actions">
                     <details class="row-edit">
                         <summary>Edit</summary>
-                        <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}">
+                        <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}">{{ csrf_field() }}
                             <label>Version <input type="text" name="version" value="{{ v.version }}" required maxlength="100"></label>
                             <label>Release date <input type="date" name="release_date" value="{{ v.release_date }}"></label>
                             <label>Deployed on <input type="date" name="deployed_date" value="{{ v.deployed_date }}"></label>
@@ -74,7 +77,7 @@
                         </form>
                     </details>
                     &middot;
-                    <form method="POST" action="{{ url_for('mac_apps.delete_version', app_id=app.id, version_id=v.id) }}" class="inline-form" onsubmit="return confirm('Delete version {{ v.version }}? The activity log keeps a record of it.');">
+                    <form method="POST" action="{{ url_for('mac_apps.delete_version', app_id=app.id, version_id=v.id) }}" class="inline-form" onsubmit="return confirm('Delete version {{ v.version }}? The activity log keeps a record of it.');">{{ csrf_field() }}
                         <button type="submit" class="secondary small-btn">Delete</button>
                     </form>
                 </td>
@@ -90,7 +93,10 @@
 <div class="card">
     <div class="card-title-row">
         <h2>Update history</h2>
-        <a href="{{ url_for('mac_apps.releases') }}">All apps by year</a>
+        <span class="row-actions">
+            {% if history %}<a class="btn small-btn" href="{{ url_for('mac_apps.timeline', app_id=app.id) }}">View timeline</a> &middot;{% endif %}
+            <a href="{{ url_for('mac_apps.releases') }}">All apps by year</a>
+        </span>
     </div>
     <p class="muted hint">Each version that was rolled out: when it was deployed, when it was replaced and how long it was in use. Dates come from the versions above; use Edit to correct old ones.</p>
     {% if history %}
@@ -116,11 +122,11 @@
 
 <details class="card add-card" {{ 'open' if open_form == 'app' }}>
     <summary><h2>Edit app details</h2></summary>
-    <form method="POST" action="{{ url_for('mac_apps.edit', app_id=app.id) }}">
+    <form method="POST" action="{{ url_for('mac_apps.edit', app_id=app.id) }}">{{ csrf_field() }}
         {{ app_fields(deployments, request.form if open_form == 'app' else dict(app)) }}
         <button type="submit">Save</button>
     </form>
-    <form method="POST" action="{{ url_for('mac_apps.delete', app_id=app.id) }}" onsubmit="return confirm('Delete {{ app.name|e }} and all its versions? The activity log keeps a record.');">
+    <form method="POST" action="{{ url_for('mac_apps.delete', app_id=app.id) }}" onsubmit="return confirm('Delete {{ app.name|e }} and all its versions? The activity log keeps a record.');">{{ csrf_field() }}
         <button type="submit" class="secondary">Delete app</button>
     </form>
 </details>

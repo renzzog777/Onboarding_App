@@ -4,7 +4,7 @@
 <div class="card">
     <h1>Start the onboarding tests</h1>
     <p class="muted">Enter the employee's details to begin testing the mouse, keyboard, headset, webcam and network connection on this Mac.</p>
-    <form method="POST" action="{{ url_for('start') }}">
+    <form method="POST" action="{{ url_for('start') }}">{{ csrf_field() }}
         <label for="full_name">Employee full name</label>
         <input type="text" id="full_name" name="full_name" required autocomplete="off">
 

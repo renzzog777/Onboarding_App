@@ -17,7 +17,10 @@ TEST_ORDER = ["mouse", "keyboard", "headset", "webcam", "network"]
 
 
 def get_conn():
-    conn = sqlite3.connect(DB_PATH)
+    # Several processes write here (the Gunicorn workers, the knowledge base
+    # worker): wait up to 15 s for another writer instead of failing at once
+    # with "database is locked".
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -26,6 +29,12 @@ def get_conn():
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = get_conn()
+    # WAL: readers never wait for a writer and a writer never waits for
+    # readers. The setting is stored in the database file, so once is enough.
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+    except sqlite3.OperationalError:
+        pass  # another worker is switching it at the same moment
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS sessions (

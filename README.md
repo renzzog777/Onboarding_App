@@ -260,6 +260,7 @@ hosting it — see below.
 | `LLM_TIMEOUT` | No | Seconds to wait for the first/next token before giving up (default `150`). |
 | `LLM_REASONING_EFFORT` | No | `none` (default) turns off Qwen "thinking", which is far too slow on CPU; `default` leaves it to the model. |
 | `LLM_MAX_TOKENS`, `LLM_TEMPERATURE`, `EMBED_TIMEOUT` | No | Answer length cap (default `600`), temperature (default `0.2`), embedding timeout in seconds (default `120`). |
+| `SESSION_COOKIE_SECURE` | No | `1` (default): the login cookie is only sent over HTTPS. Set `0` only to test over plain `http://`. |
 
 ---
 
@@ -367,6 +368,10 @@ Schema changes are applied automatically at startup via a lightweight
 `ALTER TABLE` migration pattern — no manual migration steps are needed
 when pulling in an update that adds a new column.
 
+The databases use SQLite's WAL mode, and connections wait up to 15 s for
+another writer, because several processes write at once (the Gunicorn
+workers, the knowledge base worker, the Ping Monitor service).
+
 ---
 
 ## Security Notes
@@ -375,6 +380,6 @@ when pulling in an update that adds a new column.
   by advisors or the internet.
 - Advisors never have access to download PDF reports or voice recordings
   directly — only admins, via the History page.
-- The admin login is a single shared password (no per-user accounts) —
-  appropriate for a small internal IT team, not a substitute for real
-  authentication if this app's audience grows.
+- The IT Workspace uses per-person accounts (see IT Workspace above).
+- Every form and fetch() POST carries a per-session CSRF token (`csrf.py`);
+  the session cookie is `HttpOnly`, `SameSite=Lax` and `Secure`.

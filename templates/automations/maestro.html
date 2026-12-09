@@ -6,7 +6,7 @@
     <h1>Maestro</h1>
     <p class="muted">Choose the Training Roster and the Credentials Roster, then click Upload and generate.</p>
 
-    <form method="POST" action="{{ url_for('automations.maestro_run') }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ url_for('automations.maestro_run') }}" enctype="multipart/form-data">{{ csrf_field() }}
         {% for key, label in inputs %}
         <label for="{{ key }}">{{ label }}</label>
         <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}">
@@ -59,7 +59,7 @@
                 {% else %}<span class="status-pill in_progress">Read only</span>{% endif %}
             </td>
             <td class="row-actions">
-                <form method="POST" action="{{ url_for('automations.maestro_delete', run_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this run and its files?');">
+                <form method="POST" action="{{ url_for('automations.maestro_delete', run_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this run and its files?');">{{ csrf_field() }}
                     <button type="submit" class="secondary small-btn">Delete</button>
                 </form>
             </td>

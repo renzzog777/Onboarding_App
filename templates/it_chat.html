@@ -51,11 +51,11 @@
     {% endif %}
 </div>
 
-{% if docs %}
+{% if downloads %}
 <div class="card">
     <h2>Documents in the knowledge base</h2>
     <ul class="it-doc-list">
-    {% for d in docs %}
+    {% for d in downloads %}
         <li><a href="{{ url_for('it_knowledge.download', doc_id=d['id']) }}">{{ d['title'] }}</a>
             <span class="muted hint">{{ 'PDF' if d['file_type'] == 'pdf' else 'Markdown' }}{% if d['id'] not in indexed %} &middot; not indexed yet{% endif %}</span></li>
     {% endfor %}
