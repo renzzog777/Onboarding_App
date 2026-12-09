@@ -6,6 +6,7 @@ no Jamf API connection).
 
   /it/apps                 catalog: search, add an app, CSV export
   /it/apps/<id>            one app: details, versions, activity log
+  /it/apps/<id>/timeline   one app's updates drawn on a timeline
   /it/apps/log             activity log of all apps
   /it/apps/releases        release history: every deployment, by year, with a timeline
   /it/apps/import          Excel import: upload, preview, confirm (mac_apps_import.py)
@@ -291,6 +292,67 @@ def year_report(records, year, today=None):
     }
 
 
+def _month_add(d, months):
+    m = d.month - 1 + months
+    return date(d.year + m // 12, m % 12 + 1, 1)
+
+
+def app_timeline(versions, today=None):
+    """One app's whole update history for drawing: one lane per deployed
+    version (oldest first), each bar from the day it was deployed to the day
+    it was replaced (or today), on an axis from the first deployment's month
+    to the end of the current month. Ticks are months, quarters or years
+    depending on how long the history is."""
+    today = today or _today()
+    hist = list(reversed(update_history(versions, today)))  # oldest first
+    if not hist:
+        return None
+    t = date.fromisoformat(today)
+    first_day = min(date.fromisoformat(h["version"]["deployed_date"]) for h in hist)
+    start = date(first_day.year, first_day.month, 1)
+    end = _month_add(date(t.year, t.month, 1), 1)  # first day after the axis
+    span = (end - start).days
+
+    def pct(d):
+        return round(max(0, min(span, (d - start).days)) / span * 100, 3)
+
+    months = (end.year - start.year) * 12 + end.month - start.month
+    step = 1 if months <= 18 else 3 if months <= 48 else 12
+    ticks, d = [], start
+    if step == 12 and start.month != 1:
+        d = date(start.year + 1, 1, 1)
+    elif step == 3 and (start.month - 1) % 3:
+        d = _month_add(start, 3 - (start.month - 1) % 3)
+    while d < end:
+        name = str(d.year) if step == 12 else (f"{MONTHS[d.month - 1]} {d.year}" if d.month == 1 or not ticks
+                                                else MONTHS[d.month - 1])
+        ticks.append({"name": name, "left": pct(d)})
+        d = _month_add(d, step)
+
+    lanes, gaps = [], []
+    for i, h in enumerate(hist):
+        v = h["version"]
+        deployed = date.fromisoformat(v["deployed_date"])
+        stop = t if h["current"] or not v["retired_date"] else date.fromisoformat(v["retired_date"])
+        left = pct(deployed)
+        right = pct(stop + timedelta(days=1)) if h["current"] else pct(stop)  # a replaced bar ends where the next starts
+        prev = hist[i - 1]["version"] if i else None
+        after = (deployed - date.fromisoformat(prev["deployed_date"])).days if prev else None
+        if after is not None:
+            gaps.append(after)
+        lanes.append({"v": v, "current": h["current"], "days": h["days"], "left": left,
+                      "width": round(max(right - left, 0.6), 3), "previous": prev["version"] if prev else "",
+                      "after": after, "open_ended": not h["current"] and not v["retired_date"]})
+    return {
+        "lanes": lanes, "ticks": ticks, "today_pct": pct(t),
+        "first": hist[0]["version"]["deployed_date"], "updates": len(hist),
+        "current": next((l for l in lanes if l["current"]), None),
+        "avg_gap": round(sum(gaps) / len(gaps)) if gaps else None,
+        "longest": max(lanes, key=lambda l: l["days"]),
+        "milestones": list(reversed(lanes)),  # newest first for the list
+    }
+
+
 # -------------------------------------------------------------------- pages
 
 
@@ -353,6 +415,16 @@ def detail(app_id, error=None, status=200, open_form=None):
                            history=update_history(versions),
                            deployments=DEPLOYMENTS, statuses=STATUSES, error=error,
                            open_form=open_form, today=_today()), status
+
+
+@bp.get("/<int:app_id>/timeline")
+def timeline(app_id):
+    app = get_app(app_id)
+    with db.get_conn() as conn:
+        versions = versions_of(conn, app_id)
+    upcoming = [v for v in versions if v["status"] in ("Testing", "Approved")]
+    return render_template("mac_apps/timeline.html", app=app, t=app_timeline(versions),
+                           upcoming=upcoming, today=_today())
 
 
 @bp.post("/<int:app_id>/edit")

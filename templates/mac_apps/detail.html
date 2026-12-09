@@ -5,7 +5,10 @@
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / {{ app.name }}</p>
 {% set deployed = versions|selectattr('status', 'equalto', 'Deployed')|first %}
-<h1>{{ app.name }}</h1>
+<div class="card-title-row">
+    <h1>{{ app.name }}</h1>
+    <a class="btn secondary" href="{{ url_for('mac_apps.timeline', app_id=app.id) }}">View timeline</a>
+</div>
 <p class="muted">
     {{ [app.vendor, app.category, app.deployment]|select|join(' · ') or 'No details yet' }}
     {% if app.bundle_id %} · <code>{{ app.bundle_id }}</code>{% endif %}
@@ -90,7 +93,10 @@
 <div class="card">
     <div class="card-title-row">
         <h2>Update history</h2>
-        <a href="{{ url_for('mac_apps.releases') }}">All apps by year</a>
+        <span class="row-actions">
+            {% if history %}<a class="btn small-btn" href="{{ url_for('mac_apps.timeline', app_id=app.id) }}">View timeline</a> &middot;{% endif %}
+            <a href="{{ url_for('mac_apps.releases') }}">All apps by year</a>
+        </span>
     </div>
     <p class="muted hint">Each version that was rolled out: when it was deployed, when it was replaced and how long it was in use. Dates come from the versions above; use Edit to correct old ones.</p>
     {% if history %}

@@ -1011,6 +1011,18 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
     background: var(--card-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm);
     padding: var(--space-2) var(--space-3); font-size: 0.8125rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
 
+/* Apps Version Control: one app's update timeline (/it/apps/<id>/timeline) */
+.app-timeline .rel-lane { grid-template-columns: minmax(5rem, 8rem) minmax(32rem, 1fr); }
+.app-timeline-version { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-milestones { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.app-milestones li { position: relative; display: grid; grid-template-columns: 1rem 1fr; gap: var(--space-3); padding-bottom: var(--space-4); }
+.app-milestones li:not(:last-child)::before { content: ""; position: absolute; left: calc(0.5rem - 1px); top: 1rem; bottom: 0;
+    width: 2px; background: var(--border); }
+.app-milestone-dot { width: 0.75rem; height: 0.75rem; margin: 0.3rem 0 0 0.125rem; border-radius: 50%; background: var(--primary); }
+.app-milestones li.current .app-milestone-dot { background: var(--pass); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pass) 30%, transparent); }
+.app-milestones li.upcoming .app-milestone-dot { background: var(--card); border: 2px dashed var(--muted); }
+.mac-timeline-link { font-size: 0.8125rem; }
+
 /* Apps Version Control: catalog tools (reports / import / export) */
 .mac-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-5); }
 .mac-tools section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); }

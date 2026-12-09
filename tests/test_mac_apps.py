@@ -359,3 +359,61 @@ def test_deployed_by_is_required_once_deployed(it):
     assert versions(i)["1.0"] == "Deprecated"
     page = it.get(f"/it/apps/{i}").data.decode()
     assert "data-deployed-by" in page and "js/mac_apps.js" in page
+
+
+def _deploy_three(it):
+    add_app(it)
+    i = app_id()
+    for version, deployed in (("24.8", "2026-08-14"), ("24.10", "2026-10-01"), ("24.11", "2026-12-02")):
+        it.post(f"/it/apps/{i}/versions", data={"version": version, "status": "Deployed", "deployed_date": deployed,
+                                                "deployed_by": "Ana"})
+    it.post(f"/it/apps/{i}/versions", data={"version": "25.1", "status": "Testing"})
+    return i
+
+
+def test_app_timeline_data(it):
+    i = _deploy_three(it)
+    with db.get_conn() as conn:
+        vs = conn.execute("SELECT * FROM mac_app_versions WHERE app_id = ?", (i,)).fetchall()
+    t = mac_apps.app_timeline(vs, today="2026-12-07")
+    assert [l["v"]["version"] for l in t["lanes"]] == ["24.8", "24.10", "24.11"]  # oldest first
+    assert [l["after"] for l in t["lanes"]] == [None, 48, 62] and t["avg_gap"] == 55
+    assert t["current"]["v"]["version"] == "24.11" and t["longest"]["v"]["version"] == "24.10"
+    assert t["first"] == "2026-08-14" and t["updates"] == 3
+    # Axis Aug 1 2026 → Jan 1 2027: monthly ticks, bars inside it, in order, today inside the last month.
+    assert [k["name"] for k in t["ticks"]] == ["Aug 2026", "Sep", "Oct", "Nov", "Dec"]
+    lefts = [l["left"] for l in t["lanes"]]
+    assert lefts == sorted(lefts) and lefts[0] > 0 and all(l["left"] + l["width"] <= 100.001 for l in t["lanes"])
+    assert t["lanes"][0]["left"] + t["lanes"][0]["width"] == pytest.approx(t["lanes"][1]["left"], abs=0.01)
+    assert t["ticks"][-1]["left"] < t["today_pct"] < 100
+    assert mac_apps.app_timeline([], today="2026-12-07") is None
+
+
+def test_app_timeline_ticks_for_long_histories():
+    def row(version, deployed, retired="", status="Deprecated"):
+        return {"version": version, "deployed_date": deployed, "retired_date": retired, "status": status,
+                "deployed_by": ""}
+    quarterly = mac_apps.app_timeline([row("1", "2025-02-10", "2026-01-05"), row("2", "2026-01-05", status="Deployed")],
+                                      today="2026-12-07")
+    assert [k["name"] for k in quarterly["ticks"]][:4] == ["Apr 2025", "Jul", "Oct", "Jan 2026"]
+    yearly = mac_apps.app_timeline([row("1", "2021-06-01", "2026-01-05"), row("2", "2026-01-05", status="Deployed")],
+                                   today="2026-12-07")
+    assert [k["name"] for k in yearly["ticks"]] == ["2022", "2023", "2024", "2025", "2026"]
+
+
+def test_app_timeline_page_and_buttons(it):
+    i = _deploy_three(it)
+    page = it.get(f"/it/apps/{i}/timeline").data.decode()
+    assert "Microsoft Teams: update timeline" in page
+    assert page.count('class="rel-seg ') == 3 and page.count('class="rel-seg current"') == 1
+    assert "Replaced 24.10, 62 days after it" in page and "by Ana" in page
+    assert "<b>Next:</b> 25.1" in page and "55 days" in page
+    assert f'href="/it/apps/{i}/timeline">View timeline</a>' in it.get(f"/it/apps/{i}").data.decode()
+    assert f'href="/it/apps/{i}/timeline">Timeline</a>' in it.get("/it/apps").data.decode()
+    # An app never deployed: the page explains, and the catalog shows no Timeline link.
+    add_app(it, name="Zoom", first_version="")
+    z = app_id("Zoom")
+    assert "nothing to draw" in it.get(f"/it/apps/{z}/timeline").data.decode()
+    assert f"/it/apps/{z}/timeline" not in it.get("/it/apps").data.decode()
+    assert it.get("/it/apps/99999/timeline").status_code == 404
+    assert app_module.app.test_client().get(f"/it/apps/{i}/timeline").status_code == 302  # IT login needed

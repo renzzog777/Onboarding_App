@@ -96,7 +96,8 @@
             <tr data-search="{{ [a.name, a.vendor, a.category, a.bundle_id, r.deployed.version if r.deployed else '', r.pending.version if r.pending else '']|join(' ')|lower }}"
                 data-state="{{ 'none' if not r.deployed else '' }} {{ 'pending' if r.pending else '' }} {{ r.pending.status if r.pending else '' }}">
                 <td><a href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
-                    {% if a.vendor %}<br><span class="muted hint">{{ a.vendor }}</span>{% endif %}</td>
+                    {% if a.vendor %}<br><span class="muted hint">{{ a.vendor }}</span>{% endif %}
+                    {% if r.deployed %}<br><a class="mac-timeline-link" href="{{ url_for('mac_apps.timeline', app_id=a.id) }}">Timeline</a>{% endif %}</td>
                 <td>{{ a.category or '' }}</td>
                 <td>{{ a.deployment or '' }}</td>
                 <td>{% if r.deployed %}<b>{{ r.deployed.version }}</b>{% if r.deployed.deployed_date %}<br><span class="muted hint">since {{ r.deployed.deployed_date }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}</td>
