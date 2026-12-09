@@ -1022,6 +1022,20 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .mac-tools li span { display: block; color: var(--muted); font-size: 0.8125rem; }
 
 /* ---------- IT Users ---------- */
+/* Who is logged in to the IT Workspace: far right of the top bar. */
+.nav-current-user {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.nav-current-user svg { flex: none; color: var(--primary); }
 .nav-menu-user { display: block; padding: var(--space-2) var(--space-3); color: var(--muted); font-size: 0.8125rem; }
 .temp-password { border-left: 3px solid var(--warn); }
 .temp-password-value { font-size: 1.25rem; letter-spacing: 0.05em; user-select: all; padding: 2px 8px; background: var(--card-raised); border-radius: var(--radius-sm, 4px); }

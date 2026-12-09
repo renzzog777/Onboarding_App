@@ -192,3 +192,14 @@ def test_server_commands(fresh):
     temp2 = re.search(r"Temporary password for frank: (\S+)", out).group(1)
     assert temp2 != temp and users.find_user("frank")["active"] == 1
     assert "frank" in runner.invoke(args=["users", "list"]).output
+
+
+def test_top_bar_shows_logged_in_user(client, fresh):
+    users.create_user("jane.doe", "Jane Doe", "jane-password-1", "tests", must_change=False)
+    assert 'class="nav-current-user"' not in client.get("/").get_data(as_text=True)
+    _login(client, "jane.doe", "jane-password-1")
+    for url in ("/it", "/"):  # on every page while logged in
+        page = client.get(url).get_data(as_text=True)
+        assert re.search(r'class="nav-current-user" title="Logged in as jane.doe">.*?Jane Doe', page, re.S)
+    client.get("/admin/logout")
+    assert 'class="nav-current-user"' not in client.get("/").get_data(as_text=True)

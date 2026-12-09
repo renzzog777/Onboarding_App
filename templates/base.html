@@ -47,6 +47,13 @@
             {% else %}
                 <a href="{{ url_for('it_workspace') }}" class="{{ 'active' if on_admin_page }}">IT Workspace</a>
             {% endif %}
+            {% if session.get('is_admin') %}
+                <span class="nav-divider" aria-hidden="true"></span>
+                <span class="nav-current-user" title="Logged in as {{ session.get('username') }}">
+                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="5.5" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 14c.8-2.6 3-4 5.5-4s4.7 1.4 5.5 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    <span class="visually-hidden">Logged in as </span>{{ session.get('user_full_name') or session.get('username') }}
+                </span>
+            {% endif %}
         </nav>
     </header>
     <main class="container {% block main_class %}{% endblock %}">
