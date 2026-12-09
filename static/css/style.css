@@ -126,13 +126,23 @@ b, strong { font-weight: 600; }
     background: var(--card);
     border-bottom: 1px solid var(--border);
 }
+/* The app icon, top left: links to Home. The link is a full tap target
+   around the 36 px icon. */
 .topbar .brand {
-    font-size: 1.0625rem;     /* 17 */
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    font-weight: 600;
-    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap-target);
+    min-height: var(--tap-target);
+    margin: calc((var(--tap-target) - 36px) / -2);
+    border-radius: var(--radius-md);
+    line-height: 0;
     text-decoration: none;
+}
+.topbar .brand img { display: block; width: 36px; height: 36px; transition: transform var(--dur-fast) ease; }
+.topbar .brand:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (hover: hover) {
+    .topbar .brand:hover img { transform: scale(1.06); }
 }
 .topbar nav {
     display: flex;
