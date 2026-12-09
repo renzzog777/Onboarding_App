@@ -13,7 +13,7 @@ def client():
 
 def test_open_workspace_home(client):
     page = client.get("/").data.decode()
-    assert "<title>Home - SDS IT Tools</title>" in page and ">SDS IT Tools</a>" in page
+    assert "<title>Home - SDS IT Tools</title>" in page and 'alt="SDS IT Tools: Home"' in page
     body = page.split("</header>")[1]
     assert 'class="home-tile" href="/tests"' in body and 'class="home-tile" href="/tutorials"' in body
     for hidden in ("/history", "/admin/resources", "/automations/"):
@@ -90,3 +90,11 @@ def test_databases_use_wal_and_wait_for_writers():
     ping = common.connect()
     assert ping.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     ping.close()
+
+
+def test_top_left_is_the_app_icon_linking_home(client):
+    import re
+    page = client.get("/tutorials").get_data(as_text=True)
+    m = re.search(r'<a class="brand" href="/"[^>]*>\s*<img src="/static/img/favicon.svg" alt="SDS IT Tools: Home"', page)
+    assert m, "the top-left brand must be the app icon linking to Home"
+    assert ">SDS IT Tools</a>" not in page
