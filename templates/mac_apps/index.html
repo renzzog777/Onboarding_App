@@ -14,63 +14,7 @@
     <div><b>{{ counts.none }}</b><span>with no deployed version</span></div>
 </div>
 
-<div class="mac-tools">
-    <section aria-labelledby="tools-history">
-        <h2 id="tools-history">History</h2>
-        <ul>
-            <li><a href="{{ url_for('mac_apps.releases') }}">Release history</a>
-                <span>Every deployment, year by year, with a timeline</span></li>
-            <li><a href="{{ url_for('mac_apps.log') }}">Activity log</a>
-                <span>Every change made here, newest first</span></li>
-        </ul>
-    </section>
-    <section aria-labelledby="tools-import">
-        <h2 id="tools-import">Import</h2>
-        <ul>
-            <li><a href="{{ url_for('mac_apps.import_page') }}">Import from Excel or CSV</a>
-                <span>Add or update many apps at once; you see a preview before anything is saved</span></li>
-            <li><a href="{{ url_for('mac_apps.import_template') }}">Download the Excel template</a>
-                <span>The expected columns, with drop-down lists</span></li>
-        </ul>
-    </section>
-    <section aria-labelledby="tools-export">
-        <h2 id="tools-export">Export to CSV <span class="muted">(opens in Excel)</span></h2>
-        <ul>
-            <li><a href="{{ url_for('mac_apps.export_catalog') }}">Catalog</a>
-                <span>One row per app: deployed version and the next one</span></li>
-            <li><a href="{{ url_for('mac_apps.export_versions') }}">All versions</a>
-                <span>Every version of every app, with its status and dates</span></li>
-            <li><a href="{{ url_for('mac_apps.export_releases') }}">Release history</a>
-                <span>Every deployment with its date and the version it replaced</span></li>
-            <li><a href="{{ url_for('mac_apps.export_log') }}">Activity log</a>
-                <span>The full log of changes</span></li>
-        </ul>
-    </section>
-</div>
-
 {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
-
-<details class="card add-card" {{ 'open' if error or not rows }}>
-    <summary><h2>Add an app</h2></summary>
-    <form method="POST" action="{{ url_for('mac_apps.create') }}">
-        {{ app_fields(deployments, form) }}
-        <div class="form-grid">
-            <label>Current version <span class="muted">(optional)</span>
-                <input type="text" name="first_version" value="{{ form.get('first_version', '') }}" maxlength="100" placeholder="24.10.1">
-            </label>
-            <label>Its status
-                <select name="first_status">
-                    {% for s in statuses %}<option {{ 'selected' if s == form.get('first_status', 'Deployed') }}>{{ s }}</option>{% endfor %}
-                </select>
-            </label>
-            <label>Deployed by <span class="muted needs-by-hint">(required when Deployed)</span>
-                <input type="text" name="first_deployed_by" value="{{ form.get('first_deployed_by', '') }}" maxlength="200" placeholder="Who rolled it out" data-deployed-by>
-            </label>
-        </div>
-        {% if error %}<p class="error">{{ error }}</p>{% endif %}
-        <button type="submit">Add app</button>
-    </form>
-</details>
 
 <div class="card">
     <h2>Catalog</h2>
@@ -105,12 +49,68 @@
                 <td><span class="muted">{{ a.updated_at[:10] }}</span></td>
             </tr>
         {% else %}
-            <tr><td colspan="6" class="muted">No apps yet. Add the first one above, or <a href="{{ url_for('mac_apps.import_page') }}">import a spreadsheet</a>.</td></tr>
+            <tr><td colspan="6" class="muted">No apps yet. Add the first one below, or <a href="{{ url_for('mac_apps.import_page') }}">import a spreadsheet</a>.</td></tr>
         {% endfor %}
         </tbody>
     </table>
     </div>
     <p class="muted hint" id="mac-none" hidden>No apps match.</p>
+</div>
+
+<details class="card add-card" {{ 'open' if error or not rows }}>
+    <summary><h2>Add an app</h2></summary>
+    <form method="POST" action="{{ url_for('mac_apps.create') }}">
+        {{ app_fields(deployments, form) }}
+        <div class="form-grid">
+            <label>Current version <span class="muted">(optional)</span>
+                <input type="text" name="first_version" value="{{ form.get('first_version', '') }}" maxlength="100" placeholder="24.10.1">
+            </label>
+            <label>Its status
+                <select name="first_status">
+                    {% for s in statuses %}<option {{ 'selected' if s == form.get('first_status', 'Deployed') }}>{{ s }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Deployed by <span class="muted needs-by-hint">(required when Deployed)</span>
+                <input type="text" name="first_deployed_by" value="{{ form.get('first_deployed_by', '') }}" maxlength="200" placeholder="Who rolled it out" data-deployed-by>
+            </label>
+        </div>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <button type="submit">Add app</button>
+    </form>
+</details>
+
+<div class="mac-tools">
+    <section aria-labelledby="tools-history">
+        <h2 id="tools-history">History</h2>
+        <ul>
+            <li><a href="{{ url_for('mac_apps.releases') }}">Release history</a>
+                <span>Every deployment, year by year, with a timeline</span></li>
+            <li><a href="{{ url_for('mac_apps.log') }}">Activity log</a>
+                <span>Every change made here, newest first</span></li>
+        </ul>
+    </section>
+    <section aria-labelledby="tools-import">
+        <h2 id="tools-import">Import</h2>
+        <ul>
+            <li><a href="{{ url_for('mac_apps.import_page') }}">Import from Excel or CSV</a>
+                <span>Add or update many apps at once; you see a preview before anything is saved</span></li>
+            <li><a href="{{ url_for('mac_apps.import_template') }}">Download the Excel template</a>
+                <span>The expected columns, with drop-down lists</span></li>
+        </ul>
+    </section>
+    <section aria-labelledby="tools-export">
+        <h2 id="tools-export">Export to CSV <span class="muted">(opens in Excel)</span></h2>
+        <ul>
+            <li><a href="{{ url_for('mac_apps.export_catalog') }}">Catalog</a>
+                <span>One row per app: deployed version and the next one</span></li>
+            <li><a href="{{ url_for('mac_apps.export_versions') }}">All versions</a>
+                <span>Every version of every app, with its status and dates</span></li>
+            <li><a href="{{ url_for('mac_apps.export_releases') }}">Release history</a>
+                <span>Every deployment with its date and the version it replaced</span></li>
+            <li><a href="{{ url_for('mac_apps.export_log') }}">Activity log</a>
+                <span>The full log of changes</span></li>
+        </ul>
+    </section>
 </div>
 <script src="{{ url_for('static', filename='js/mac_apps.js') }}"></script>
 <script>
