@@ -122,6 +122,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL,
             full_name TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
             password_hash TEXT NOT NULL,
             active INTEGER NOT NULL DEFAULT 1,
             must_change_password INTEGER NOT NULL DEFAULT 1,
@@ -163,6 +164,11 @@ def init_db():
         conn.execute("ALTER TABLE mac_app_versions ADD COLUMN deployed_by TEXT NOT NULL DEFAULT ''")
         conn.execute("UPDATE mac_app_versions SET deployed_by = substr(trim(notes), 1, 200), notes = '' "
                      "WHERE trim(notes) != ''")
+    except sqlite3.OperationalError:
+        pass
+    # IT Workspace accounts: email address, where temporary passwords are sent.
+    try:
+        conn.execute("ALTER TABLE it_users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:
         pass
     # Apps Version Control: the "Retired" status was renamed "Deprecated" (2026-12-04).

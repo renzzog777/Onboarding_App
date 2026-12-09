@@ -5,11 +5,16 @@ Workspace; the advisors' pages (Home, Onboarding Tests, Chat Bot) stay open
 to everyone and never ask for a login.
 
   /it/users                    list, add an account, recent account activity
-  /it/users/<id>/edit          change username, full name, enabled/disabled
-  /it/users/<id>/reset         set a temporary password (shown once)
+  /it/users/<id>/edit          change username, full name, email, enabled/disabled
+  /it/users/<id>/reset         new temporary password, emailed to the person
   /it/users/<id>/delete        remove the account
   /it/account/password         change your own password (also the forced
                                step after a reset or a new account)
+
+Every account has an email address: a generated temporary password (password
+reset, or a new account without a typed password) is emailed there through
+mailer.py, never shown on screen. If the email can't be sent, the page says
+so and shows the password once instead, so IT can pass it on another way.
 
 Every IT user can manage accounts (there are no roles). Nobody can disable
 or delete their own account, and the last enabled account can't be disabled
@@ -20,7 +25,7 @@ the IT Workspace so the first account can be created; it stops working as
 soon as one exists. Locked out anyway? On the server:
 
   venv/bin/flask --app app users reset-password <username>
-  venv/bin/flask --app app users create <username> "<Full Name>"
+  venv/bin/flask --app app users create <username> "<Full Name>" --email <address>
 """
 import re
 import secrets
@@ -32,9 +37,12 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, s
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import database as db
+import mailer
 from auth import admin_required
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,39}$")
+EMAIL_RE = re.compile(r"^[^@\s<>\"',;]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+MAX_EMAIL = 254
 MIN_PASSWORD = 10
 MAX_PASSWORD = 200
 MAX_NAME = 100
@@ -122,13 +130,13 @@ def _update(user_id, **fields):
     conn.close()
 
 
-def create_user(username, full_name, password, created_by, must_change=True):
+def create_user(username, full_name, password, created_by, must_change=True, email=""):
     now = _now()
     conn = db.get_conn()
     cur = conn.execute(
-        "INSERT INTO it_users (username, full_name, password_hash, must_change_password,"
-        " created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (username, full_name, _hash(password), 1 if must_change else 0, now, created_by, now))
+        "INSERT INTO it_users (username, full_name, email, password_hash, must_change_password,"
+        " created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (username, full_name, email, _hash(password), 1 if must_change else 0, now, created_by, now))
     conn.commit()
     conn.close()
     return cur.lastrowid
@@ -160,6 +168,42 @@ def check_username(username, user_id=None):
     other = find_user(username)
     if other and other["id"] != user_id:
         return f"There is already an account named {username}."
+    return None
+
+
+def clean_email(value):
+    return (value or "").strip()
+
+
+def check_email(email):
+    if not email:
+        return "Enter the person's email address: temporary passwords are sent there."
+    if len(email) > MAX_EMAIL or not EMAIL_RE.match(email):
+        return f"{email} doesn't look like an email address."
+    return None
+
+
+def email_password(user, password, new_account):
+    """Email a temporary password to the account's address. None when sent,
+    otherwise the reason it wasn't."""
+    if not user["email"]:
+        return "this account has no email address"
+    what = "An SDS IT Tools account was created for you" if new_account else "Your SDS IT Tools password was reset"
+    body = (
+        f"Hello {user['full_name'] or user['username']},\n\n"
+        f"{what} by {session.get('user_full_name') or actor()}.\n\n"
+        f"Username: {user['username']}\n"
+        f"Temporary password: {password}\n\n"
+        f"Log in here: {url_for('admin_login', _external=True)}\n\n"
+        "You will be asked to choose your own password when you log in. "
+        "The temporary password stops working once you do.\n\n"
+        "If you didn't expect this email, tell the IT team.\n"
+    )
+    try:
+        mailer.send(user["email"], "SDS IT Tools: your temporary password", body)
+    except mailer.MailError as e:
+        log("system", user["username"], f"Could not email the temporary password: {e}")
+        return str(e)
     return None
 
 
@@ -302,8 +346,10 @@ def create():
     form = request.form
     username = clean_username(form.get("username"))
     full_name = " ".join((form.get("full_name") or "").split())[:MAX_NAME]
+    email = clean_email(form.get("email"))
     password = form.get("password") or ""
-    error = check_username(username) or (None if full_name else "Enter the person's full name.")
+    error = (check_username(username) or (None if full_name else "Enter the person's full name.")
+             or check_email(email))
     generated = not password
     if generated:
         password = temporary_password()
@@ -312,10 +358,16 @@ def create():
     if error:
         return _render_list(error=error, form=form, status=400)
     must_change = generated or bool(form.get("must_change"))
-    create_user(username, full_name, password, actor(), must_change=must_change)
-    log(actor(), username, f"Account created for {full_name}")
+    user_id = create_user(username, full_name, password, actor(), must_change=must_change, email=email)
+    log(actor(), username, f"Account created for {full_name} ({email})")
     if generated:
-        return _render_list(temp={"username": username, "password": password, "new": True})
+        failed = email_password(get_user(user_id), password, new_account=True)
+        if failed:
+            return _render_list(temp={"username": username, "password": password, "new": True,
+                                      "email": email, "failed": failed})
+        log(actor(), username, f"Temporary password emailed to {email}")
+        flash(f"Account {username} created. The temporary password was emailed to {email}.")
+        return redirect(url_for("users.index"))
     flash(f"Account {username} created." + (" They choose a new password when they first log in." if must_change else ""))
     return redirect(url_for("users.index"))
 
@@ -328,8 +380,10 @@ def edit(user_id):
     if request.method == "POST":
         username = clean_username(request.form.get("username"))
         full_name = " ".join((request.form.get("full_name") or "").split())[:MAX_NAME]
+        email = clean_email(request.form.get("email"))
         active = bool(request.form.get("active"))
-        error = check_username(username, user_id) or (None if full_name else "Enter the person's full name.")
+        error = (check_username(username, user_id) or (None if full_name else "Enter the person's full name.")
+                 or check_email(email))
         if not error and not active and user["active"]:
             if user_id == session.get("user_id"):
                 error = "You can't disable your own account."
@@ -337,11 +391,13 @@ def edit(user_id):
                 error = "This is the last enabled account; enable another one first."
         if not error:
             changes = []
-            fields = {"username": username, "full_name": full_name, "active": 1 if active else 0}
+            fields = {"username": username, "full_name": full_name, "email": email, "active": 1 if active else 0}
             if username != user["username"]:
                 changes.append(f"username {user['username']} → {username}")
             if full_name != user["full_name"]:
                 changes.append(f"name → {full_name}")
+            if email != user["email"]:
+                changes.append(f"email → {email}")
             if active != bool(user["active"]):
                 changes.append("enabled" if active else "disabled")
                 if not active:
@@ -351,7 +407,7 @@ def edit(user_id):
                 log(actor(), username, "Edited: " + "; ".join(changes))
                 flash(f"Account {username} saved.")
             return redirect(url_for("users.index"))
-        user = dict(user, **{k: request.form.get(k, "") for k in ("username", "full_name")},
+        user = dict(user, **{k: request.form.get(k, "") for k in ("username", "full_name", "email")},
                     active=1 if request.form.get("active") else 0)
     return render_template("users/edit.html", user=user, error=error, me=session.get("user_id")), (400 if error else 200)
 
@@ -363,19 +419,20 @@ def reset(user_id):
     if user_id == session.get("user_id"):
         flash("To change your own password use Change my password.")
         return redirect(url_for("users.change_password"))
-    password = request.form.get("password") or ""
-    generated = not password
-    if generated:
-        password = temporary_password()
-    else:
-        error = check_password(password, request.form.get("confirm") or "", user["username"])
-        if error:
-            return _render_list(error=f"{user['username']}: {error}", status=400)
+    if not user["email"]:
+        return _render_list(error=f"{user['username']} has no email address yet. Add one with Edit, "
+                                  "then reset the password: the temporary password is emailed there.",
+                            status=400)
+    password = temporary_password()
     set_password(user, password, must_change=True)
     log(actor(), user["username"], "Password reset (temporary password; must change at next login)")
-    if generated:
-        return _render_list(temp={"username": user["username"], "password": password})
-    flash(f"Password for {user['username']} reset. They choose a new one when they next log in.")
+    failed = email_password(user, password, new_account=False)
+    if failed:
+        return _render_list(temp={"username": user["username"], "password": password,
+                                  "email": user["email"], "failed": failed})
+    log(actor(), user["username"], f"Temporary password emailed to {user['email']}")
+    flash(f"Password for {user['username']} reset. The temporary password was emailed to {user['email']}; "
+          "they choose a new one when they log in.")
     return redirect(url_for("users.index"))
 
 
@@ -446,14 +503,16 @@ def cli_reset_password(username):
 @bp.cli.command("create")
 @click.argument("username")
 @click.argument("full_name")
-def cli_create(username, full_name):
+@click.option("--email", required=True, help="Where password resets are emailed.")
+def cli_create(username, full_name, email):
     """Create an IT Workspace account with a temporary password (printed once)."""
     username = clean_username(username)
-    error = check_username(username)
+    email = clean_email(email)
+    error = check_username(username) or check_email(email)
     if error:
         raise click.ClickException(error)
     password = temporary_password()
-    create_user(username, " ".join(full_name.split())[:MAX_NAME], password, "server")
+    create_user(username, " ".join(full_name.split())[:MAX_NAME], password, "server", email=email)
     log("server", username, f"Account created for {full_name} from the server")
     click.echo(f"Temporary password for {username}: {password}")
     click.echo("They choose a new password when they log in.")
@@ -463,4 +522,5 @@ def cli_create(username, full_name):
 def cli_list():
     """List the IT Workspace accounts."""
     for u in list_users():
-        click.echo(f"{u['username']:<24} {'enabled ' if u['active'] else 'disabled'}  {u['full_name']}")
+        click.echo(f"{u['username']:<24} {'enabled ' if u['active'] else 'disabled'}  {u['full_name']}"
+                   f"  <{u['email'] or 'no email'}>")

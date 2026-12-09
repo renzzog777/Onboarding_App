@@ -9,6 +9,8 @@
         <input type="text" id="username" name="username" value="{{ user.username }}" required maxlength="40" autocapitalize="none" spellcheck="false">
         <label for="full_name">Full name</label>
         <input type="text" id="full_name" name="full_name" value="{{ user.full_name }}" required maxlength="100">
+        <label for="email">Email <span class="muted">(temporary passwords are sent here)</span></label>
+        <input type="email" id="email" name="email" value="{{ user.email }}" required maxlength="254" autocapitalize="none" spellcheck="false">
         <div class="checkbox-row">
             <input type="checkbox" id="active" name="active" value="1" {{ 'checked' if user.active }} {{ 'disabled' if user.id == me }}>
             <label for="active">Enabled (can log in to the IT Workspace)</label>

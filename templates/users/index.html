@@ -11,10 +11,13 @@
 {% endif %}
 {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% set missing = users|rejectattr('email')|map(attribute='username')|list %}
+{% if missing %}<p class="flash-note">No email address yet for {{ missing|join(', ') }}: add one with Edit, so a password reset can be emailed to them.</p>{% endif %}
 
 {% if temp %}
 <div class="card temp-password" role="status">
     <h2>{{ 'Account created' if temp.new else 'Password reset' }}: {{ temp.username }}</h2>
+    <p class="error">The temporary password could not be emailed to {{ temp.email }}: {{ temp.failed }}.</p>
     <p>Temporary password: <code class="temp-password-value">{{ temp.password }}</code></p>
     <p class="muted hint">Shown only this once: give it to {{ temp.username }} in person or over a private channel. They choose their own password when they log in.</p>
 </div>
@@ -32,6 +35,10 @@
                 <input type="text" name="full_name" value="{{ form.get('full_name', '') }}" required maxlength="100" placeholder="Jane Smith">
             </label>
         </div>
+        <label>Email <span class="muted">(temporary passwords are sent here)</span>
+            <input type="email" name="email" value="{{ form.get('email', '') }}" required maxlength="254"
+                   placeholder="jane.smith@example.com" autocapitalize="none" spellcheck="false">
+        </label>
         <div class="form-grid">
             <label>Password <span class="muted">(leave blank to generate one)</span>
                 <input type="password" name="password" minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
@@ -44,7 +51,7 @@
             <input type="checkbox" id="must_change" name="must_change" value="1" {{ 'checked' if not form or form.get('must_change') }}>
             <label for="must_change">Must choose a new password at first login</label>
         </div>
-        <p class="muted hint">Passwords need at least {{ min_password }} characters. A generated password always has to be changed at first login.</p>
+        <p class="muted hint">Passwords need at least {{ min_password }} characters. A generated password is emailed to the person and always has to be changed at first login.</p>
         <button type="submit">Add account</button>
     </form>
 </details>
@@ -53,12 +60,13 @@
     <h2>Accounts</h2>
     <div class="table-scroll">
     <table class="history-table users-table">
-        <thead><tr><th>Username</th><th>Full name</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr></thead>
+        <thead><tr><th>Username</th><th>Full name</th><th>Email</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr></thead>
         <tbody>
         {% for u in users %}
             <tr>
                 <td><b>{{ u.username }}</b>{% if u.id == me %} <span class="muted">(you)</span>{% endif %}</td>
                 <td>{{ u.full_name }}</td>
+                <td>{% if u.email %}{{ u.email }}{% else %}<span class="status-pill v-On-hold">No email</span>{% endif %}</td>
                 <td>
                     {% if not u.active %}<span class="status-pill v-Deprecated">Disabled</span>
                     {% elif u.must_change_password %}<span class="status-pill v-Testing">Must set password</span>
@@ -71,17 +79,14 @@
                     <a href="{{ url_for('users.edit', user_id=u.id) }}">Edit</a>
                     {% if u.id != me %}
                     &middot;
-                    <details class="row-edit">
-                        <summary>Reset password</summary>
-                        <form method="POST" action="{{ url_for('users.reset', user_id=u.id) }}" autocomplete="off">
-                            <label>New password <span class="muted">(blank = generate)</span>
-                                <input type="password" name="password" minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
-                            </label>
-                            <label>Confirm <input type="password" name="confirm" maxlength="200" autocomplete="new-password"></label>
-                            <p class="muted hint">Logs {{ u.username }} out and makes them choose a new password at their next login.</p>
-                            <button type="submit" class="small-btn">Reset password</button>
-                        </form>
-                    </details>
+                    {% if u.email %}
+                    <form method="POST" action="{{ url_for('users.reset', user_id=u.id) }}" class="inline-form"
+                          onsubmit="return confirm('Reset the password of {{ u.username|e }}? A temporary password is emailed to {{ u.email|e }}, and {{ u.username|e }} is logged out and chooses a new password at the next login.');">
+                        <button type="submit" class="secondary small-btn">Reset password</button>
+                    </form>
+                    {% else %}
+                    <span class="muted" title="Add an email address with Edit first">Reset password</span>
+                    {% endif %}
                     &middot;
                     <form method="POST" action="{{ url_for('users.delete', user_id=u.id) }}" class="inline-form"
                           onsubmit="return confirm('Remove the account {{ u.username|e }} ({{ u.full_name|e }})? They will no longer be able to open the IT Workspace.');">
@@ -93,7 +98,7 @@
                 </td>
             </tr>
         {% else %}
-            <tr><td colspan="6" class="muted">No accounts yet.</td></tr>
+            <tr><td colspan="7" class="muted">No accounts yet.</td></tr>
         {% endfor %}
         </tbody>
     </table>
