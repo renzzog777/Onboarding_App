@@ -113,6 +113,37 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_mac_app_log_app ON mac_app_log (app_id, ts);
         """
     )
+    # IT Workspace user accounts (users.py). The advisors' pages need no login.
+    # session_version goes up when a password is reset or an account is
+    # disabled, which logs that account out of every open browser.
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS it_users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            full_name TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            password_hash TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 1,
+            session_version INTEGER NOT NULL DEFAULT 1,
+            failed_logins INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT NOT NULL DEFAULT '',
+            last_login TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            created_by TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_it_users_username ON it_users (username COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS it_user_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            username TEXT NOT NULL,
+            message TEXT NOT NULL
+        );
+        """
+    )
     # Lightweight migration for databases created before the thumbnail
     # column existed - CREATE TABLE IF NOT EXISTS above won't add it to an
     # already-existing table, so add it here and ignore the error if it's
@@ -127,6 +158,21 @@ def init_db():
         conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:
         pass
+    # Apps Version Control: who deployed each version. Before this column the
+    # version notes were used for that, so move them over once, when it is added.
+    try:
+        conn.execute("ALTER TABLE mac_app_versions ADD COLUMN deployed_by TEXT NOT NULL DEFAULT ''")
+        conn.execute("UPDATE mac_app_versions SET deployed_by = substr(trim(notes), 1, 200), notes = '' "
+                     "WHERE trim(notes) != ''")
+    except sqlite3.OperationalError:
+        pass
+    # IT Workspace accounts: email address, where temporary passwords are sent.
+    try:
+        conn.execute("ALTER TABLE it_users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    # Apps Version Control: the "Retired" status was renamed "Deprecated" (2026-12-04).
+    conn.execute("UPDATE mac_app_versions SET status = 'Deprecated' WHERE status = 'Retired'")
     # Same lightweight migration pattern for sessions created before the
     # network_type/client_ip columns existed.
     for column in ("network_type", "client_ip", "network_raw_info", "network_result"):

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ user.username }} - IT Users{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('users.index') }}">IT Users</a> / {{ user.username }}</p>
+<div class="card">
+    <h1>Edit account</h1>
+    <form method="POST" autocomplete="off">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{ user.username }}" required maxlength="40" autocapitalize="none" spellcheck="false">
+        <label for="full_name">Full name</label>
+        <input type="text" id="full_name" name="full_name" value="{{ user.full_name }}" required maxlength="100">
+        <label for="email">Email <span class="muted">(temporary passwords are sent here)</span></label>
+        <input type="email" id="email" name="email" value="{{ user.email }}" required maxlength="254" autocapitalize="none" spellcheck="false">
+        <div class="checkbox-row">
+            <input type="checkbox" id="active" name="active" value="1" {{ 'checked' if user.active }} {{ 'disabled' if user.id == me }}>
+            <label for="active">Enabled (can log in to the IT Workspace)</label>
+        </div>
+        {% if user.id == me %}<input type="hidden" name="active" value="1"><p class="muted hint">You can't disable your own account.</p>{% endif %}
+        <p class="muted hint">Disabling logs the person out at once. To change a password, use Reset password on the IT Users page.</p>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <button type="submit">Save</button>
+        <a class="btn secondary" href="{{ url_for('users.index') }}">Cancel</a>
+    </form>
+</div>
+{% endblock %}

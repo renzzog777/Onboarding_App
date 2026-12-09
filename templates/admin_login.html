@@ -3,13 +3,22 @@
 {% block content %}
 <div class="card">
     <h1>IT Workspace</h1>
-    <p class="muted">For the IT department. Enter the IT password to open Peripherals Tests Results, Manage Advisors Knowledge and Automations.</p>
+    {% if setup %}
+    <p class="muted">First-time setup: no IT user accounts exist yet. Enter the IT setup password (ADMIN_PASSWORD) to create the first account. It stops working once an account exists.</p>
+    {% else %}
+    <p class="muted">For the IT department. Log in with your IT Workspace account. No account, or forgot your password? Ask someone on the IT team.</p>
+    {% endif %}
     <form method="POST">
         {% if request.args.get('next') %}
         <input type="hidden" name="next" value="{{ request.args.get('next') }}">
         {% endif %}
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" required autofocus>
+        {% if not setup %}
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{ username }}" required autofocus
+               autocomplete="username" autocapitalize="none" spellcheck="false">
+        {% endif %}
+        <label for="password">{{ 'Setup password' if setup else 'Password' }}</label>
+        <input type="password" id="password" name="password" required {{ 'autofocus' if setup }} autocomplete="current-password">
         {% if error %}<p class="error">{{ error }}</p>{% endif %}
         <button type="submit">Log In</button>
     </form>

@@ -3,6 +3,7 @@
 {% block content %}
 <h1 class="home-title">IT Workspace</h1>
 <p class="muted workspace-intro">Tools for the IT department.</p>
+{% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 
 <div class="home-menu workspace-grid">
     <a class="home-tile" href="{{ url_for('it_knowledge.chat') }}">
@@ -68,6 +69,16 @@
         </svg>
         <span class="home-tile-label">Apps Version Control</span>
         <span class="home-tile-desc">The apps we manage in Jamf: deployed versions, testing and change history</span>
+    </a>
+    <a class="home-tile" href="{{ url_for('users.index') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="18" cy="16" r="7" stroke="currentColor" stroke-width="2"/>
+            <path d="M5 40c0-7.2 5.8-13 13-13s13 5.8 13 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="35" cy="18" r="5" stroke="currentColor" stroke-width="2"/>
+            <path d="M33 29c5.5 0 10 4.5 10 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="home-tile-label">IT Users</span>
+        <span class="home-tile-desc">Who can open the IT Workspace: add, edit, remove accounts and reset passwords</span>
     </a>
 </div>
 {% endblock %}

@@ -40,15 +40,16 @@ HEADERS = {
     "deployed_date": ["deployed on", "deployed", "deployed date", "deployment date", "date deployed",
                       "last updated", "updated", "update date", "last update"],
     "release_date": ["release date", "released", "released on"],
+    "deployed_by": ["deployed by", "deployer", "installed by", "updated by", "technician", "engineer", "owner"],
 }
 TEMPLATE_HEADERS = ["App name", "Vendor", "Bundle ID", "Category", "Deployment", "Version", "Status",
-                    "Deployed on", "Release date", "Notes"]
+                    "Deployed on", "Release date", "Notes", "Deployed by"]
 STATUS_WORDS = {
     "Deployed": ["deployed", "production", "prod", "live", "current", "installed", "active", "in use"],
     "Testing": ["testing", "test", "pilot", "beta", "uat", "qa"],
     "Approved": ["approved", "ready"],
     "On hold": ["on hold", "hold", "paused", "blocked"],
-    "Retired": ["retired", "old", "deprecated", "removed", "replaced", "previous"],
+    "Deprecated": ["deprecated", "retired", "old", "removed", "replaced", "previous"],
 }
 
 
@@ -157,7 +158,7 @@ def read_file(path):
         if len(rows) >= MAX_ROWS:
             raise ImportError_(f"The sheet has more than {MAX_ROWS} rows.")
         r = {"row": n, "warnings": []}
-        for f in ("name", "vendor", "bundle_id", "category", "version"):
+        for f in ("name", "vendor", "bundle_id", "category", "version", "deployed_by"):
             r[f] = _text(cells.get(f))[:200]
         r["notes"] = str(cells.get("notes") or "").strip()[:ma.MAX_TEXT]
         if not r["name"]:
@@ -184,6 +185,13 @@ def read_file(path):
         if not r["version"] and (r["deployed_date"] or r["release_date"]):
             r["warnings"].append("dates ignored: there is no version on this row")
         rows.append(r)
+    missing = [r["row"] for r in rows if r["version"] and not r["deployed_by"]
+               and ma.needs_deployed_by(r["status"], r["deployed_date"])]
+    if missing:
+        shown = ", ".join(map(str, missing[:15])) + ("…" if len(missing) > 15 else "")
+        raise ImportError_(f"“Deployed by” is missing on row{'s' * (len(missing) > 1)} {shown}. It is required "
+                           f"for every deployed version (status Deployed or empty, or a Deployed on date). "
+                           f"If the sheet has no such column, add one named “Deployed by”.")
     return {"sheet": sheet, "columns": sorted(set(cols.values()), key=list(HEADERS).index),
             "rows": rows, "skipped": skipped}
 
@@ -202,7 +210,7 @@ def _group(rows):
             if any(v["version"].lower() == r["version"].lower() for v in a["versions"]):
                 a["warnings"].append(f"row {r['row']}: version {r['version']} is repeated, used once")
             else:
-                a["versions"].append({k: r[k] for k in ("version", "status", "deployed_date", "release_date")})
+                a["versions"].append({k: r[k] for k in ("version", "status", "deployed_date", "release_date", "deployed_by")})
     for a in apps.values():
         # oldest deployment first, so each newer Deployed version replaces the previous one
         a["versions"].sort(key=lambda v: (v["status"] == "Deployed", v["deployed_date"] or "9999",
@@ -244,12 +252,12 @@ def plan(rows):
 
 
 def _fill_replaced_dates(conn, app_id, imported):
-    """Imported Retired versions with a deployed date but no replaced date were
+    """Imported Deprecated versions with a deployed date but no replaced date were
     replaced when the next version (by deployed date) was rolled out."""
     deployed = sorted((v["deployed_date"], v["id"]) for v in conn.execute(
         "SELECT id, deployed_date FROM mac_app_versions WHERE app_id = ? AND deployed_date != ''", (app_id,)))
     for v in conn.execute("SELECT id, version, deployed_date FROM mac_app_versions WHERE app_id = ? "
-                          "AND status = 'Retired' AND deployed_date != '' AND retired_date = ''", (app_id,)).fetchall():
+                          "AND status = 'Deprecated' AND deployed_date != '' AND retired_date = ''", (app_id,)).fetchall():
         if v["version"].lower() not in imported:
             continue
         later = [d for d, i in deployed if d > v["deployed_date"] and i != v["id"]]
@@ -287,8 +295,9 @@ def apply(rows, source):
                 deployed = v["deployed_date"] or (today if v["status"] == "Deployed" else "")
                 cur = conn.execute(
                     "INSERT INTO mac_app_versions (app_id, version, status, release_date, deployed_date, "
-                    "retired_date, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '', '', ?, ?)",
-                    (app["id"], v["version"], v["status"], v["release_date"], deployed, now, now))
+                    "retired_date, deployed_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)",
+                    (app["id"], v["version"], v["status"], v["release_date"], deployed, v.get("deployed_by", ""),
+                     now, now))
                 ma._log(conn, app["id"], app["name"],
                         f"Version {v['version']} added as {v['status']} (imported from {source})")
                 if v["status"] == "Deployed":
@@ -310,10 +319,10 @@ def template_workbook(path):
     ws.title = "Apps"
     ws.append(TEMPLATE_HEADERS)
     ws.append(["Microsoft Teams", "Microsoft", "com.microsoft.teams2", "Communication", "Jamf App Installers",
-               "24295.605.3225.8804", "Deployed", date(2026, 11, 3), "", "Example row: replace or delete it"])
+               "24295.605.3225.8804", "Deployed", date(2026, 11, 3), "", "Example row: replace or delete it", "J. Smith"])
     for cell in ws[1]:
         cell.font = Font(bold=True)
-    for col, width in zip("ABCDEFGHIJ", (28, 18, 28, 18, 22, 20, 12, 14, 14, 40)):
+    for col, width in zip("ABCDEFGHIJK", (28, 18, 28, 18, 22, 20, 12, 14, 14, 40, 18)):
         ws.column_dimensions[col].width = width
     ws.freeze_panes = "A2"
     lists = wb.create_sheet("Lists")

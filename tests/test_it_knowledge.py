@@ -2,6 +2,7 @@
 a knowledge base fully separate from the advisors' Tutorials assistant,
 and everything behind the IT Workspace login. Embeddings are the
 bag-of-words fake and the chat model is faked: no Ollama needed."""
+import it_login  # noqa: E402
 import io
 import json
 import os
@@ -68,7 +69,7 @@ def client():
 @pytest.fixture
 def it(client):
     with client.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     return client
 
 

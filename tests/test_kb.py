@@ -2,6 +2,7 @@
 replace / delete / edit flows, and the CLI. Embeddings are faked with a
 bag-of-words hash so retrieval is meaningful without Ollama; PDFs are
 generated with PyMuPDF."""
+import it_login  # noqa: E402
 import io
 import os
 import re
@@ -35,7 +36,7 @@ def admin():
     app_module.app.config["TESTING"] = True
     c = app_module.app.test_client()
     with c.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     return c
 
 

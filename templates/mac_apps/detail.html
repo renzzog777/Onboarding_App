@@ -35,17 +35,17 @@
                     <input type="date" name="deployed_date">
                 </label>
             </div>
-            <label>Notes
-                <textarea name="notes" rows="2" maxlength="2000" placeholder="What changed, test results, Jamf package name...">{{ request.form.get('notes', '') if open_form == 'version' else '' }}</textarea>
+            <label>Deployed by <span class="muted needs-by-hint">(required when Deployed or with a Deployed on date)</span>
+                <input type="text" name="deployed_by" maxlength="200" placeholder="Who rolled it out" value="{{ request.form.get('deployed_by', '') if open_form == 'version' else '' }}" data-deployed-by>
             </label>
-            <p class="muted hint">Marking a version Deployed retires the version deployed before it.</p>
+            <p class="muted hint">Marking a version Deployed makes the version deployed before it Deprecated (an older one you add goes into the history as Deprecated).</p>
             <button type="submit">Add version</button>
         </form>
     </details>
 
     <div class="table-scroll">
     <table class="history-table">
-        <thead><tr><th>Version</th><th>Status</th><th>Released</th><th>Deployed on</th><th>Notes</th><th></th></tr></thead>
+        <thead><tr><th>Version</th><th>Status</th><th>Released</th><th>Deployed on</th><th>Deployed by</th><th></th></tr></thead>
         <tbody>
         {% for v in versions %}
             <tr>
@@ -53,14 +53,14 @@
                 <td>
                     <form method="POST" action="{{ url_for('mac_apps.edit_version', app_id=app.id, version_id=v.id) }}" class="inline-form status-form">
                         {{ pill(v.status) }}
-                        <select name="status" aria-label="Change the status of {{ v.version }}" onchange="this.form.submit()">
+                        <select name="status" aria-label="Change the status of {{ v.version }}" data-deployed-by-now="{{ v.deployed_by }}" data-version="{{ v.version }}">
                             {% for s in statuses %}<option {{ 'selected' if s == v.status }}>{{ s }}</option>{% endfor %}
                         </select>
                     </form>
                 </td>
                 <td>{{ v.release_date }}</td>
                 <td>{{ v.deployed_date }}</td>
-                <td class="mac-note-cell">{{ v.notes }}</td>
+                <td>{{ v.deployed_by }}</td>
                 <td class="row-actions">
                     <details class="row-edit">
                         <summary>Edit</summary>
@@ -69,7 +69,7 @@
                             <label>Release date <input type="date" name="release_date" value="{{ v.release_date }}"></label>
                             <label>Deployed on <input type="date" name="deployed_date" value="{{ v.deployed_date }}"></label>
                             {% if v.status != 'Deployed' %}<label>Replaced on <input type="date" name="retired_date" value="{{ v.retired_date }}"></label>{% endif %}
-                            <label>Notes <textarea name="notes" rows="3" maxlength="2000">{{ v.notes }}</textarea></label>
+                            <label>Deployed by <input type="text" name="deployed_by" value="{{ v.deployed_by }}" maxlength="200" data-deployed-by data-status="{{ v.status }}"></label>
                             <button type="submit" class="small-btn">Save</button>
                         </form>
                     </details>
@@ -88,7 +88,10 @@
 </div>
 
 <div class="card">
-    <h2>Update history</h2>
+    <div class="card-title-row">
+        <h2>Update history</h2>
+        <a href="{{ url_for('mac_apps.releases') }}">All apps by year</a>
+    </div>
     <p class="muted hint">Each version that was rolled out: when it was deployed, when it was replaced and how long it was in use. Dates come from the versions above; use Edit to correct old ones.</p>
     {% if history %}
     <div class="table-scroll">
@@ -132,4 +135,5 @@
     {% endfor %}
     </ul>
 </div>
+<script src="{{ url_for('static', filename='js/mac_apps.js') }}"></script>
 {% endblock %}

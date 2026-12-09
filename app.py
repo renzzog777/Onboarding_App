@@ -39,6 +39,7 @@ import automations
 import chatbot
 import it_knowledge
 import mac_apps
+import users
 import pingmon.web as ping_monitor
 import database as db
 import network_lookup
@@ -109,6 +110,14 @@ app.register_blueprint(automations.bp)
 app.register_blueprint(it_knowledge.bp)
 app.register_blueprint(ping_monitor.bp)
 app.register_blueprint(mac_apps.bp)
+app.register_blueprint(users.bp)
+
+
+@app.before_request
+def _check_it_login():
+    # A login ends at once when its account is removed, disabled or reset.
+    if request.endpoint != "static":
+        users.check_session()
 
 TEST_ORDER = db.TEST_ORDER  # ["mouse", "keyboard", "headset", "webcam", "network"]
 
@@ -428,18 +437,33 @@ def download_tutorial(resource_id):
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
+    """IT Workspace login: username and password of an IT user account
+    (users.py). While no account exists yet, ADMIN_PASSWORD opens it once so
+    the first account can be created."""
     error = None
+    setup = users.count_users() == 0
+    next_url = request.values.get("next") or ""
+    # Only same-site paths, so the login can't bounce people elsewhere.
+    if not next_url.startswith("/") or next_url.startswith("//") or "\\" in next_url:
+        next_url = url_for("it_workspace")
     if request.method == "POST":
         password = request.form.get("password", "")
-        if password == ADMIN_PASSWORD:
-            session["is_admin"] = True
-            next_url = request.values.get("next") or ""
-            # Only same-site paths, so the login can't bounce people elsewhere.
-            if not next_url.startswith("/") or next_url.startswith("//") or "\\" in next_url:
-                next_url = url_for("it_workspace")
-            return redirect(next_url)
-        error = "Incorrect password."
-    return render_template("admin_login.html", error=error)
+        if setup:
+            if secrets.compare_digest(password.encode(), ADMIN_PASSWORD.encode()):
+                users.start_bootstrap()
+                users.log("setup", "-", "Logged in with the setup password to create the first account")
+                return redirect(url_for("users.index"))
+            error = "Incorrect password."
+        else:
+            user, error = users.authenticate(request.form.get("username", ""), password)
+            if user and user["must_change_password"]:
+                users.start_pending(user)
+                return redirect(url_for("users.change_password"))
+            if user:
+                users.start_session(user)
+                return redirect(next_url)
+    return render_template("admin_login.html", error=error, setup=setup,
+                           username=request.form.get("username", "")), (401 if error else 200)
 
 
 @app.route("/it")
@@ -453,7 +477,7 @@ def it_workspace():
 
 @app.route("/admin/logout")
 def admin_logout():
-    session.pop("is_admin", None)
+    users.log_out()
     return redirect(url_for("index"))
 
 

@@ -1,4 +1,5 @@
 """SDS IT Tools: open workspace for everyone, IT Workspace behind the IT password."""
+import it_login  # noqa: E402
 import pytest
 
 import app as app_module
@@ -26,15 +27,26 @@ def test_it_pages_need_the_it_password(client, url):
     assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
 
 
-def test_login_opens_it_workspace(client, monkeypatch):
-    monkeypatch.setattr(app_module, "ADMIN_PASSWORD", "pw")
-    assert "Incorrect password" in client.post("/admin/login", data={"password": "x"}).data.decode()
-    r = client.post("/admin/login", data={"password": "pw"})
+def _account(username="jdoe", password="right-password-1", must_change=False):
+    import users
+    u = users.find_user(username)
+    if u:
+        users.delete_user(u["id"])
+    users.create_user(username, "Jane Doe", password, "tests", must_change=must_change)
+    return users.find_user(username)
+
+
+def test_login_opens_it_workspace(client):
+    _account()
+    assert "Incorrect username or password" in client.post(
+        "/admin/login", data={"username": "jdoe", "password": "x"}).data.decode()
+    r = client.post("/admin/login", data={"username": "JDoe", "password": "right-password-1"})
     assert r.headers["Location"].endswith("/it")
     page = client.get("/it").data.decode()
-    for tile in ("/history", "/admin/resources", "/automations/"):
+    for tile in ("/history", "/admin/resources", "/automations/", "/it/users"):
         assert f'class="home-tile" href="{tile}"' in page
     assert "IT Workspace home" not in page and "Log Out" in page and "Manage Advisors Knowledge" in page
+    assert "Jane Doe" in page and "Change my password" in page
 
 
 @pytest.mark.parametrize("nxt, expected", [
@@ -42,9 +54,9 @@ def test_login_opens_it_workspace(client, monkeypatch):
     ("https://evil.example.com/", "/it"),
     ("//evil.example.com", "/it"),
 ])
-def test_login_next_stays_on_site(client, monkeypatch, nxt, expected):
-    monkeypatch.setattr(app_module, "ADMIN_PASSWORD", "pw")
-    r = client.post("/admin/login", data={"password": "pw", "next": nxt})
+def test_login_next_stays_on_site(client, nxt, expected):
+    _account()
+    r = client.post("/admin/login", data={"username": "jdoe", "password": "right-password-1", "next": nxt})
     assert r.headers["Location"].endswith(expected) and "evil" not in r.headers["Location"]
 
 
@@ -59,7 +71,7 @@ def test_top_menus_are_two_dropdowns():
     assert "Home page" not in page and 'href="/"' not in home
     assert '<a href="/it" class="">IT Workspace</a>' in page  # logged out: a plain link
     with c.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
     page = c.get("/it").data.decode()
     assert '<a class="nav-menu-title " href="/">Home</a>' in page
     assert '<a class="nav-menu-title active" href="/it">IT Workspace</a>' in page

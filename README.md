@@ -105,9 +105,27 @@ admins can retrieve it, from History.
   advisor's explanation if one wasn't captured, network speeds against
   the minimums, internet provider, and connection/VPN warnings)
 
-### Admin area (password-gated)
-Accessible via **Admin** in the nav, gated by an `ADMIN_PASSWORD`
-environment variable:
+### IT Workspace (IT user accounts)
+Accessible via **IT Workspace** in the nav. Each IT person logs in with their
+own username and password; the advisors' pages (Home, Onboarding Tests,
+Chat Bot) stay open and never ask for a login.
+
+- **IT Users** (`/it/users`, `users.py`) — any IT user can add, edit,
+  disable, remove accounts and reset passwords. Every account needs an email
+  address: a reset (or a new account without a typed password) emails a
+  temporary password there (`mailer.py`, using the SMTP account in
+  `data/ping/config.json`, the same one Ping Monitor sends from). If the email
+  can't be sent the password is shown once on screen instead. The person must
+  choose their own password at their next login. Disabling, resetting or removing an account logs it out
+  everywhere at once. Nobody can disable or remove their own account.
+  10 failed logins in a row lock the account for 15 minutes (a reset unlocks).
+- **First start:** while no account exists, `ADMIN_PASSWORD` opens the IT
+  Workspace once to create the first account; it stops working after that.
+- **Locked out?** On the server:
+  `venv/bin/flask --app app users reset-password <username>` (or
+  `users create <username> "<Full Name>" --email <address>`, `users list`).
+
+Pages in the IT Workspace:
 
 - **History** — every test session, searchable by name or CIM number,
   showing status, network type, and download links for the PDF report and
@@ -232,7 +250,7 @@ hosting it — see below.
 
 | Variable | Required | Description |
 |---|---|---|
-| `ADMIN_PASSWORD` | Yes | Gates `/admin/*` (History, Manage Tutorials). Without it, the app falls back to an insecure default (`changeme`) and logs a warning — never leave this unset in production. |
+| `ADMIN_PASSWORD` | Yes | First-time setup only: opens the IT Workspace while no IT user account exists, to create the first one. Without it, the app falls back to an insecure default (`changeme`) and logs a warning — never leave this unset in production. |
 | `GEMINI_API_KEY` | No | Google AI Studio API key (https://aistudio.google.com → Get API key) for the Tutorials assistant. Leave unset to hide the assistant. |
 | `GEMINI_MODEL` | No | Primary Gemini model (default `gemini-3.5-flash`); fallbacks are listed in `chatbot.py`. Change it if Google renames or retires the model. |
 | `LLM_PROVIDER` | No | `gemini` (default) or `ollama`: which chat model `ai/llm.py` uses. Embeddings always come from Ollama. |

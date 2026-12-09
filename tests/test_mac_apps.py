@@ -1,6 +1,9 @@
 """Apps Version Control: a hand-kept catalog of the apps managed in Jamf, their
-versions (Testing -> Approved -> Deployed, On hold, Retired) and a log
+versions (Testing -> Approved -> Deployed, On hold, Deprecated) and a log
 of every change."""
+import it_login  # noqa: E402
+import re
+
 import pytest
 
 import app as app_module
@@ -20,13 +23,24 @@ def clean():
 def it():
     c = app_module.app.test_client()
     with c.session_transaction() as s:
-        s["is_admin"] = True
+        it_login.login_it(s)
+    post = c.post
+
+    def post_with_deployer(url, data=None, **kw):
+        # Deployed by is required for deployed versions: the add/edit version
+        # forms in these tests fill it unless the test sets it (or tests it).
+        if data is not None and re.fullmatch(r"/it/apps/\d+/versions(/\d+)?", url) and "version" in data:
+            data = {"deployed_by": "Tester", **data}
+        return post(url, data=data, **kw)
+
+    c.post = post_with_deployer
     return c
 
 
 def add_app(it, name="Microsoft Teams", **extra):
     data = {"name": name, "vendor": "Microsoft", "category": "Communication",
-            "bundle_id": "com.microsoft.teams2", "deployment": "Jamf App Installers", **extra}
+            "bundle_id": "com.microsoft.teams2", "deployment": "Jamf App Installers",
+            "first_deployed_by": "Tester", **extra}
     return it.post("/it/apps", data=data)
 
 
@@ -47,7 +61,8 @@ def log(i):
                                            "(SELECT name FROM mac_apps WHERE id = ?) OR app_id = ? ORDER BY id", (i, i))]
 
 
-@pytest.mark.parametrize("url", ["/it/apps", "/it/apps/1", "/it/apps/log", "/it/apps/export/catalog.csv"])
+@pytest.mark.parametrize("url", ["/it/apps", "/it/apps/1", "/it/apps/log", "/it/apps/export/catalog.csv",
+                                 "/it/apps/releases", "/it/apps/export/releases.csv"])
 def test_needs_the_it_login(url):
     r = app_module.app.test_client().get(url)
     assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
@@ -96,11 +111,11 @@ def test_deploying_retires_the_previous_version(it):
     with db.get_conn() as conn:
         v11 = conn.execute("SELECT id FROM mac_app_versions WHERE version = '1.1'").fetchone()[0]
     it.post(f"/it/apps/{i}/versions/{v11}", data={"status": "Deployed"})
-    assert versions(i) == {"1.0": "Retired", "1.1": "Deployed"}
+    assert versions(i) == {"1.0": "Deprecated", "1.1": "Deployed"}
     with db.get_conn() as conn:
         assert conn.execute("SELECT deployed_date, notes FROM mac_app_versions WHERE id = ?", (v11,)).fetchone()[0]
     entries = log(i)
-    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and any(e.startswith("Version 1.0: Deployed → Retired (replaced on 20") for e in entries)
+    assert any(e.startswith("Version 1.1: Testing → Deployed, deployed date 20") for e in entries) and any(e.startswith("Version 1.0: Deployed → Deprecated (replaced on 20") for e in entries)
     assert mac_apps.catalog()[0]["pending"] is None
 
 
@@ -134,7 +149,7 @@ def test_version_sorting_and_csv(it):
     add_app(it, first_version="9.10")
     add_app(it, name="Google Chrome", vendor="Google", bundle_id="com.google.Chrome")
     i = app_id()
-    it.post(f"/it/apps/{i}/versions", data={"version": "10.2", "status": "On hold", "notes": "breaks, SSO"})
+    it.post(f"/it/apps/{i}/versions", data={"version": "10.2", "status": "On hold", "deployed_by": "Smith, J."})
     cat = it.get("/it/apps/export/catalog.csv")
     text = cat.data.decode("utf-8-sig")
     assert "attachment" in cat.headers["Content-Disposition"]
@@ -142,7 +157,7 @@ def test_version_sorting_and_csv(it):
     assert ",9.10," in text and ",10.2,On hold," in text
     ver = it.get("/it/apps/export/versions.csv").data.decode("utf-8-sig").splitlines()
     assert ver[1].startswith("Microsoft Teams,10.2,On hold") and ver[2].startswith("Microsoft Teams,9.10,Deployed")
-    assert '"breaks, SSO"' in ver[1]
+    assert '"Smith, J."' in ver[1]
     assert "Version 10.2 added as On hold" in it.get("/it/apps/export/log.csv").data.decode("utf-8-sig")
 
 
@@ -179,7 +194,7 @@ def test_update_history_timeline(it):
     assert "Update history" in page and "<td>2026-10-01</td>" in page and "48 days" in page
     assert 'name="retired_date" value="2026-12-02"' in page  # editable on retired versions
     ver = it.get("/it/apps/export/versions.csv").data.decode("utf-8-sig").splitlines()
-    assert "Replaced on" in ver[0] and "Microsoft Teams,24.10,Retired,,2026-10-01,2026-12-02," in ver[2]
+    assert "Replaced on" in ver[0] and "Microsoft Teams,24.10,Deprecated,,2026-10-01,2026-12-02," in ver[2]
 
 
 def test_replaced_date_rules(it):
@@ -194,7 +209,7 @@ def test_replaced_date_rules(it):
     with db.get_conn() as conn:
         assert conn.execute("SELECT retired_date FROM mac_app_versions WHERE id = ?", (v,)).fetchone()[0] == ""
     # a replaced date before the deployed date is refused
-    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "Retired"})
+    it.post(f"/it/apps/{i}/versions/{v}", data={"status": "Deprecated"})
     r = it.post(f"/it/apps/{i}/versions/{v}", data={"version": "1.0", "deployed_date": "2026-12-01",
                                                     "retired_date": "2026-11-01", "release_date": "", "notes": ""})
     assert r.status_code == 400 and "be before the deployed date" in r.data.decode()
@@ -203,3 +218,144 @@ def test_replaced_date_rules(it):
     with db.get_conn() as conn:
         vs = conn.execute("SELECT * FROM mac_app_versions WHERE app_id = ?", (i,)).fetchall()
     assert [r["version"]["version"] for r in mac_apps.update_history(vs)] == ["1.0"]
+
+
+def test_release_history_by_year(it):
+    add_app(it)
+    i = app_id()
+    for version, deployed in (("24.1", "2025-11-20"), ("24.8", "2026-03-14"), ("24.10", "2026-10-01")):
+        it.post(f"/it/apps/{i}/versions", data={"version": version, "status": "Deployed", "deployed_date": deployed})
+    add_app(it, name="Zoom", vendor="Zoom", bundle_id="us.zoom.xos")
+    it.post(f"/it/apps/{app_id('Zoom')}/versions", data={"version": "6.2", "status": "Deployed",
+                                                         "deployed_date": "2026-03-02"})
+    it.post(f"/it/apps/{i}/versions", data={"version": "25.1", "status": "Testing"})  # never deployed
+
+    recs = mac_apps.deployment_records(today="2026-12-07")
+    assert [(r["app"]["name"], r["version"], r["previous"]) for r in recs] == [
+        ("Microsoft Teams", "24.10", "24.8"), ("Microsoft Teams", "24.8", "24.1"),
+        ("Zoom", "6.2", ""), ("Microsoft Teams", "24.1", "")]
+
+    rep = mac_apps.year_report(recs, 2026, today="2026-12-07")
+    assert [(e["app"]["name"], e["version"]) for e in rep["entries"]] == [
+        ("Zoom", "6.2"), ("Microsoft Teams", "24.8"), ("Microsoft Teams", "24.10")]
+    assert rep["months"][2] == 2 and rep["months"][9] == 1 and rep["busiest"] == "Mar"
+    teams = next(l for l in rep["lanes"] if l["app"]["name"] == "Microsoft Teams")
+    assert [(s["r"]["version"], s["carried"]) for s in teams["segs"]] == [("24.1", True), ("24.8", False), ("24.10", False)]
+    assert teams["segs"][0]["left"] == 0 and rep["today_pct"] is not None
+    assert mac_apps.year_report(recs, 2025, today="2026-12-07")["today_pct"] is None
+
+    page = it.get("/it/apps/releases?year=2026").data.decode()
+    assert "Release history" in page and "Mar 2026" in page and "first recorded" in page
+    assert 'href="/it/apps/releases?year=2025"' in page and 'data-tip="Microsoft Teams 24.10' in page
+    assert "No version was deployed in 2019" in it.get("/it/apps/releases?year=2019").data.decode()
+
+    csv_2026 = it.get("/it/apps/export/releases.csv?year=2026").data.decode("utf-8-sig").splitlines()
+    assert csv_2026[0].startswith("Year,Deployed on,App") and len(csv_2026) == 4
+    assert csv_2026[1].startswith("2026,2026-03-02,Zoom,Zoom,")
+    assert "2026,2026-03-14,Microsoft Teams,Microsoft,Communication,24.8,24.1,2026-10-01,201," in csv_2026[2]
+    assert len(it.get("/it/apps/export/releases.csv").data.decode("utf-8-sig").splitlines()) == 5
+
+
+def test_empty_release_history_and_catalog_tools(it):
+    assert "No version has been deployed yet" in it.get("/it/apps/releases").data.decode()
+    page = it.get("/it/apps").data.decode()
+    for label in ("History", "Import", "Export to CSV", "/it/apps/releases", "/it/apps/import/template.xlsx",
+                  "/it/apps/export/releases.csv", "/it/apps/export/log.csv"):
+        assert label in page
+
+
+def dates(i):
+    with db.get_conn() as conn:
+        return {r["version"]: (r["status"], r["deployed_date"], r["retired_date"]) for r in conn.execute(
+            "SELECT version, status, deployed_date, retired_date FROM mac_app_versions WHERE app_id = ?", (i,))}
+
+
+def test_deploying_an_older_version_keeps_the_current_one(it):
+    add_app(it)
+    i = app_id()
+    for version, deployed in (("24.1", "2026-01-10"), ("24.10", "2026-10-01")):
+        it.post(f"/it/apps/{i}/versions", data={"version": version, "status": "Deployed", "deployed_date": deployed})
+    # an old version added for the record: it goes into the history, 24.10 stays deployed
+    r = it.post(f"/it/apps/{i}/versions", data={"version": "24.8", "status": "Deployed",
+                                                "deployed_date": "2026-03-14"}, follow_redirects=True)
+    assert "kept in the history as Deprecated (replaced on 2026-10-01)" in r.data.decode()
+    assert dates(i) == {"24.1": ("Deprecated", "2026-01-10", "2026-03-14"),
+                        "24.8": ("Deprecated", "2026-03-14", "2026-10-01"),
+                        "24.10": ("Deployed", "2026-10-01", "")}
+    # same when an existing version with an older deployed date is switched to Deployed
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.5", "status": "Testing"})
+    it.post(f"/it/apps/{i}/versions/{vid('24.5')}", data={"version": "24.5", "deployed_date": "2026-02-01",
+                                                          "release_date": "", "notes": ""})
+    it.post(f"/it/apps/{i}/versions/{vid('24.5')}", data={"status": "Deployed"})
+    d = dates(i)
+    assert d["24.10"] == ("Deployed", "2026-10-01", "")
+    assert d["24.5"] == ("Deprecated", "2026-02-01", "2026-03-14") and d["24.1"][2] == "2026-02-01"
+    assert any("before the current version 24.10" in m for m in log(i))
+    # a genuinely newer deployment still replaces the current one
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.11", "status": "Deployed", "deployed_date": "2026-12-01"})
+    assert dates(i)["24.10"] == ("Deprecated", "2026-10-01", "2026-12-01")
+    assert dates(i)["24.11"][0] == "Deployed"
+
+
+def test_old_retired_status_becomes_deprecated(it):
+    add_app(it, first_version="1.0")
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mac_app_versions SET status = 'Retired'")
+    db.init_db()
+    assert versions(app_id()) == {"1.0": "Deprecated"}
+    assert "Retired" not in it.get(f"/it/apps/{app_id()}").data.decode()
+
+
+def test_deployed_by(it):
+    add_app(it)
+    i = app_id()
+    it.post(f"/it/apps/{i}/versions", data={"version": "24.8", "status": "Deployed", "deployed_date": "2026-03-14",
+                                            "deployed_by": "Renzzo"})
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "<th>Deployed by</th>" in page and "<td>Renzzo</td>" in page and "<th>Notes</th>" not in page
+    it.post(f"/it/apps/{i}/versions/{vid('24.8')}", data={"version": "24.8", "deployed_date": "2026-03-14",
+                                                          "release_date": "", "deployed_by": "O'Neil"})
+    assert any(m.endswith("deployed by O'Neil") for m in log(i))
+    rel = it.get("/it/apps/releases?year=2026").data.decode()
+    assert "<td>O&#39;Neil</td>" in rel and "by O&#39;Neil" in rel
+    assert it.get("/it/apps/export/releases.csv").data.decode("utf-8-sig").splitlines()[1].endswith(",O'Neil")
+
+
+def test_version_notes_move_to_deployed_by(it):
+    """Databases from before the Deployed by column: the version notes held the names."""
+    add_app(it, first_version="1.0")
+    with db.get_conn() as conn:
+        conn.execute("ALTER TABLE mac_app_versions DROP COLUMN deployed_by")
+        conn.execute("UPDATE mac_app_versions SET notes = ' Renzzo '")
+    db.init_db()
+    db.init_db()  # runs once only
+    with db.get_conn() as conn:
+        assert tuple(conn.execute("SELECT deployed_by, notes FROM mac_app_versions").fetchone()) == ("Renzzo", "")
+
+
+def test_deployed_by_is_required_once_deployed(it):
+    r = add_app(it, first_version="1.0", first_deployed_by="")
+    assert r.status_code == 400 and mac_apps.DEPLOYED_BY_REQUIRED in r.data.decode()
+    assert 'name="first_version" value="1.0"' in r.data.decode()  # the form keeps what was typed
+    add_app(it, first_version="1.0", first_status="Testing", first_deployed_by="")  # not deployed: optional
+    i = app_id()
+    assert versions(i) == {"1.0": "Testing"}
+    # add form: needed for Deployed, or any status with a Deployed on date
+    for data in ({"version": "2.0", "status": "Deployed"},
+                 {"version": "2.0", "status": "Deprecated", "deployed_date": "2026-01-02"}):
+        r = it.post(f"/it/apps/{i}/versions", data={**data, "deployed_by": " "})
+        assert r.status_code == 400 and mac_apps.DEPLOYED_BY_REQUIRED in r.data.decode()
+    assert it.post(f"/it/apps/{i}/versions", data={"version": "2.0", "status": "Approved",
+                                                   "deployed_by": ""}).status_code == 302
+    # status drop-down: Deployed without a name is refused, with one (the page asks for it) it works
+    r = it.post(f"/it/apps/{i}/versions/{vid('1.0')}", data={"status": "Deployed"})
+    assert r.status_code == 400 and versions(i)["1.0"] == "Testing"
+    it.post(f"/it/apps/{i}/versions/{vid('1.0')}", data={"status": "Deployed", "deployed_by": "Renzzo"})
+    assert versions(i)["1.0"] == "Deployed"
+    # other status changes never ask for it, even on old versions without a name
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mac_app_versions SET deployed_by = ''")
+    it.post(f"/it/apps/{i}/versions/{vid('1.0')}", data={"status": "Deprecated"})
+    assert versions(i)["1.0"] == "Deprecated"
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert "data-deployed-by" in page and "js/mac_apps.js" in page
