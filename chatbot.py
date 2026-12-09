@@ -163,6 +163,7 @@ class Profile:
     not_ready: str
     source_endpoint: str  # Flask endpoint taking the document id
     source_arg: str
+    source_lookup: str  # database function returning the document row by id
     rate_key: str
     reminder: str = ""  # short rule repeated after the question (small models follow it better)
 
@@ -174,6 +175,7 @@ ADVISOR = Profile(
     not_ready="No tutorial guides have been indexed yet.",
     source_endpoint="download_tutorial",
     source_arg="resource_id",
+    source_lookup="get_resource",
     rate_key="advisor",
 )
 IT = Profile(
@@ -183,6 +185,7 @@ IT = Profile(
     not_ready="No IT knowledge base documents have been indexed yet.",
     source_endpoint="it_knowledge.download",
     source_arg="doc_id",
+    source_lookup="get_it_doc",
     rate_key="it",
     reminder=("Reminder: when you use a T3 article, write its ID (for example \"VPN-001\") "
               "in your answer. Least destructive fix first; never give passwords or lock codes."),
@@ -328,19 +331,35 @@ def build_messages(question, history, chunks, system_prompt=SYSTEM_PROMPT, remin
     return [{"role": "system", "content": system_prompt}, *history, {"role": "user", "content": user}]
 
 
+def is_markdown_file(row):
+    """Markdown documents are never offered for download in the chats."""
+    if row is None:
+        return False
+    keys = row.keys()
+    if "file_type" in keys and (row["file_type"] or "").lower() == "md":
+        return True
+    name = (row["original_filename"] if "original_filename" in keys else "") or ""
+    return name.lower().endswith((".md", ".markdown"))
+
+
 def sources_for(chunks, profile=ADVISOR):
     """One citation per document - its best-matching section - linking to
-    the original file. Chunks arrive best first."""
+    the original file, except Markdown files: those are cited without a
+    download link. Chunks arrive best first."""
+    import database as db
+
     out, seen = [], set()
     for c in chunks:
         if c["resource_id"] in seen:
             continue
         seen.add(c["resource_id"])
+        row = getattr(db, profile.source_lookup)(c["resource_id"])
+        url = None if is_markdown_file(row) else url_for(profile.source_endpoint, **{profile.source_arg: c["resource_id"]})
         out.append(
             {
                 "title": c["title"],
                 "section": c["section"] if c["section"] != c["title"] else "",
-                "url": url_for(profile.source_endpoint, **{profile.source_arg: c["resource_id"]}),
+                "url": url,
             }
         )
     return out

@@ -206,7 +206,7 @@ def test_it_bot_answers_from_it_documents_only(it, monkeypatch):
     res, events = ask(it, "/it/chat/ask", "How do I fix VPN error 809 L2TP ports?")
     assert res.status_code == 200
     sources = events[0]["sources"]
-    assert sources and all(s["url"] == f"/it/knowledge/{i}/download" for s in sources)
+    assert sources and all(s["url"] is None for s in sources)  # a Markdown source is cited, never offered for download
     prompt = fake.calls[0]
     assert "support assistant for the IT department" in prompt[0]["content"]
     assert "Never suggest a wipe before the checks in TRIAGE-001" in prompt[0]["content"]
@@ -248,3 +248,34 @@ def test_chat_page_states(it, monkeypatch):
     worker.run_pending(log=lambda m: None)
     page = it.get("/it/chat").data.decode()
     assert 'data-endpoint="/it/chat/ask"' in page and "not indexed yet" not in page
+
+
+def test_markdown_files_are_never_offered_in_the_chats(it, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(llm, "chat", FakeChat())
+    upload(it, ("Printer_Issues.pdf", PRINTER_PDF), ("VPN_Error_809.md", VPN_MD.encode()))
+    worker.run_pending(log=lambda m: None)
+    pdf_id, md_id = doc_id("Printer Issues"), doc_id("VPN Error 809")
+    page = it.get("/it/chat").data.decode()
+    assert f"/it/knowledge/{pdf_id}/download" in page and "Printer Issues" in page
+    assert f"/it/knowledge/{md_id}/download" not in page and "VPN Error 809" not in page
+    assert "Markdown" not in page.split("Documents in the knowledge base")[1]
+    # Sources: the PDF links to its file, the Markdown file is named without a link.
+    with app_module.app.test_request_context():
+        out = chatbot.sources_for([{"resource_id": pdf_id, "title": "Printer Issues", "section": "x"},
+                                   {"resource_id": md_id, "title": "VPN Error 809", "section": "y"}], chatbot.IT)
+    assert out[0]["url"] == f"/it/knowledge/{pdf_id}/download" and out[1]["url"] is None
+    # IT staff can still download it from Manage IT Knowledge.
+    assert f"/it/knowledge/{md_id}/download" in it.get("/it/knowledge").data.decode()
+    assert it.get(f"/it/knowledge/{md_id}/download").status_code == 200
+
+
+def test_advisor_chat_never_offers_markdown(client):
+    pdf = db.add_resource("Safe Mode", "pdf", "x.pdf", "Safe Mode.pdf")
+    md = db.add_resource("Notes", "pdf", "notes.md", "notes.md")
+    page = client.get("/tutorials").data.decode()
+    assert f"/tutorials/{pdf}/download" in page and f"/tutorials/{md}/download" not in page
+    assert client.get(f"/tutorials/{md}/download").status_code == 404
+    with app_module.app.test_request_context():
+        out = chatbot.sources_for([{"resource_id": md, "title": "Notes", "section": ""}])
+    assert out[0]["url"] is None

@@ -415,7 +415,7 @@ def delete_session(session_id):
 @app.route("/tutorials")
 def tutorials():
     resources = db.list_resources()
-    pdfs = [r for r in resources if r["resource_type"] == "pdf"]
+    pdfs = [r for r in resources if r["resource_type"] == "pdf" and not chatbot.is_markdown_file(r)]
     return render_template(
         "tutorials.html",
         pdfs=pdfs,
@@ -427,7 +427,7 @@ def tutorials():
 @app.route("/tutorials/<int:resource_id>/download")
 def download_tutorial(resource_id):
     resource = db.get_resource(resource_id)
-    if not resource:
+    if not resource or chatbot.is_markdown_file(resource):  # advisors never download Markdown
         abort(404, description="Resource not found.")
     path = os.path.join(TUTORIALS_DIR, resource["filename"])
     if not os.path.exists(path):
