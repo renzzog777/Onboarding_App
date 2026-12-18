@@ -1022,7 +1022,45 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
     padding: var(--space-2) var(--space-3); font-size: 0.8125rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
 
 /* Apps Version Control: one app's update timeline (/it/apps/<id>/timeline) */
-.app-timeline .rel-lane { grid-template-columns: minmax(5rem, 8rem) minmax(32rem, 1fr); }
+/* one axis, a dot per deployment, label cards above/below on stems; levels come from mac_apps._place_labels */
+.vt-scroll { overflow-x: auto; margin-top: var(--space-3); padding: 0 var(--space-2); }
+.vt { --L: 4.25rem; --S: 1.25rem; --axis: calc(var(--up) * var(--L) + var(--S) + 0.5rem);
+    position: relative; min-width: 50rem; margin: 0 1rem;
+    height: calc(var(--axis) + var(--S) + var(--down) * var(--L) + 2rem); }
+.vt-grid { position: absolute; top: 0; bottom: 1.5rem; width: 1px; background: color-mix(in srgb, var(--border) 45%, transparent); }
+.vt-tick { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.vt-axis { position: absolute; left: 0; right: 0; top: calc(var(--axis) - 2px); height: 4px; border-radius: 2px; background: var(--border); }
+.vt-span { position: absolute; top: calc(var(--axis) - 3px); height: 6px; border-radius: 3px;
+    background: color-mix(in srgb, var(--primary) 55%, var(--card)); box-shadow: inset -2px 0 0 var(--card); }
+.vt-span.current { background: var(--pass); box-shadow: none; }
+.vt-today { position: absolute; top: calc(var(--axis) - 0.9rem); height: 1.8rem; width: 0; border-left: 2px dashed var(--text); z-index: 1; }
+.vt-event { position: absolute; top: var(--axis); width: 0; height: 0; z-index: 2; outline: none; }
+.vt-dot { position: absolute; left: -0.5rem; top: -0.5rem; width: 1rem; height: 1rem; border-radius: 50%;
+    background: var(--primary); box-shadow: 0 0 0 3px var(--card); }
+.vt-event.current .vt-dot { background: var(--pass); box-shadow: 0 0 0 3px var(--card), 0 0 0 6px color-mix(in srgb, var(--pass) 35%, transparent); }
+.vt-stem { position: absolute; left: -1px; width: 2px; background: color-mix(in srgb, var(--muted) 55%, transparent);
+    height: calc(var(--S) + var(--lvl) * var(--L)); }
+.vt-up .vt-stem { bottom: 0; }
+.vt-down .vt-stem { top: 0; }
+.vt-label { position: absolute; width: 9rem; box-sizing: border-box; padding: 0.3rem 0.5rem; display: grid; line-height: 1.25;
+    background: var(--card-raised); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.75rem; color: var(--muted); }
+.vt-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-label b { color: var(--text); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.vt-up .vt-label { bottom: calc(var(--S) + var(--lvl) * var(--L)); }
+.vt-down .vt-label { top: calc(var(--S) + var(--lvl) * var(--L)); }
+.vt-center .vt-label { left: -4.5rem; }
+.vt-start .vt-label { left: -0.75rem; }
+.vt-end .vt-label { right: -0.75rem; }
+.vt-event.current .vt-label { border-color: var(--pass); box-shadow: inset 3px 0 0 var(--pass); }
+.vt-event:hover .vt-label, .vt-event:focus-visible .vt-label { border-color: var(--primary); }
+.vt-event:hover, .vt-event:focus-visible { z-index: 3; }
+.vt-now { display: inline; margin-left: 0.25rem; padding: 0 0.35rem; border-radius: 999px; font-size: 0.6875rem;
+    background: color-mix(in srgb, var(--pass) 20%, transparent); color: var(--pass); }
+.vt-head { display: flex; align-items: center; min-width: 0; }
+.vt-head b { overflow: hidden; text-overflow: ellipsis; }
+.vt-now { flex: none; }
+.vt-key { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--primary); }
+.vt-key.current { background: var(--pass); }
 .app-timeline-version { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-milestones { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
 .app-milestones li { position: relative; display: grid; grid-template-columns: 1rem 1fr; gap: var(--space-3); padding-bottom: var(--space-4); }

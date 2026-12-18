@@ -297,6 +297,35 @@ def _month_add(d, months):
     return date(d.year + m // 12, m % 12 + 1, 1)
 
 
+TIMELINE_LABEL_W = 18  # a version label's width, in % of the narrowest timeline (9rem of 50rem)
+
+
+def _place_labels(lanes):
+    """Give each deployment's label a place on the timeline: above or below
+    the axis ("side"), how far out ("level", 0 = next to the axis) and how it
+    lines up with its dot ("align": centred, or left/right-anchored near the
+    ends). Labels alternate above and below; one that would overlap a label
+    already placed moves to the other side, then further out. Returns how many
+    levels each side uses."""
+    w = TIMELINE_LABEL_W
+    taken = {"up": [], "down": []}  # per side, per level: right edge of the last label
+    for i, l in enumerate(lanes):
+        x = l["left"]
+        align, lo = ("start", x - 2) if x < w / 2 else ("end", x - w + 2) if x > 100 - w / 2 else ("center", x - w / 2)
+        pref = ("up", "down") if i % 2 == 0 else ("down", "up")
+        level = 0
+        while True:
+            side = next((sd for sd in pref if len(taken[sd]) <= level or taken[sd][level] <= lo), None)
+            if side:
+                break
+            level += 1
+        if len(taken[side]) <= level:
+            taken[side].append(0)
+        taken[side][level] = lo + w + 1
+        l.update(side=side, level=level, align=align)
+    return len(taken["up"]), len(taken["down"])
+
+
 def app_timeline(versions, today=None):
     """One app's whole update history for drawing: one lane per deployed
     version (oldest first), each bar from the day it was deployed to the day
@@ -343,8 +372,9 @@ def app_timeline(versions, today=None):
         lanes.append({"v": v, "current": h["current"], "days": h["days"], "left": left,
                       "width": round(max(right - left, 0.6), 3), "previous": prev["version"] if prev else "",
                       "after": after, "open_ended": not h["current"] and not v["retired_date"]})
+    up, down = _place_labels(lanes)
     return {
-        "lanes": lanes, "ticks": ticks, "today_pct": pct(t),
+        "lanes": lanes, "ticks": ticks, "today_pct": pct(t), "up": up, "down": down,
         "first": hist[0]["version"]["deployed_date"], "updates": len(hist),
         "current": next((l for l in lanes if l["current"]), None),
         "avg_gap": round(sum(gaps) / len(gaps)) if gaps else None,
