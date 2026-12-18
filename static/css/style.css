@@ -1090,6 +1090,7 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .app-milestones li.current .app-milestone-dot { background: var(--pass); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pass) 30%, transparent); }
 .app-milestones li.upcoming .app-milestone-dot { background: var(--card); border: 2px dashed var(--muted); }
 .mac-timeline-link { font-size: 0.8125rem; }
+.mac-app-name { font-size: 1.125rem; line-height: 1.3; }
 
 /* Apps Version Control: catalog tools (reports / import / export) */
 .mac-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-5); }
