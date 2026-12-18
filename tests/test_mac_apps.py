@@ -242,11 +242,14 @@ def test_release_history_by_year(it):
     teams = next(l for l in rep["lanes"] if l["app"]["name"] == "Microsoft Teams")
     assert [(s["r"]["version"], s["carried"]) for s in teams["segs"]] == [("24.1", True), ("24.8", False), ("24.10", False)]
     assert teams["segs"][0]["left"] == 0 and rep["today_pct"] is not None
+    assert teams["segs"][0]["short"] == "from 2025" and teams["segs"][0]["align"] == "start"
+    assert all({"side", "level"} <= s.keys() for s in teams["segs"]) and teams["up"] >= 1
     assert mac_apps.year_report(recs, 2025, today="2026-12-07")["today_pct"] is None
 
     page = it.get("/it/apps/releases?year=2026").data.decode()
     assert "Release history" in page and "Mar 2026" in page and "first recorded" in page
     assert 'href="/it/apps/releases?year=2025"' in page and 'data-tip="Microsoft Teams 24.10' in page
+    assert page.count('class="vt-event ') == 4 and page.count('class="vt vt-compact"') == 2 and "rel-seg" not in page
     assert "No version was deployed in 2019" in it.get("/it/apps/releases?year=2019").data.decode()
 
     csv_2026 = it.get("/it/apps/export/releases.csv?year=2026").data.decode("utf-8-sig").splitlines()

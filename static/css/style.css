@@ -997,23 +997,7 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .rel-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .rel-legend span { display: inline-flex; align-items: center; gap: var(--space-1); }
 .rel-key { display: inline-block; width: 0.9rem; height: 0.6rem; border-radius: 2px; }
-.rel-key.new, .rel-seg.new { background: var(--primary); }
-.rel-key.carried, .rel-seg.carried { background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
-.rel-key.current, .rel-seg.current { background: var(--pass); }
 .rel-key.today { width: 2px; height: 0.9rem; background: var(--text); }
-.rel-timeline { margin-top: var(--space-3); overflow-x: auto; }
-.rel-lane { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(32rem, 1fr); gap: var(--space-3); align-items: center; min-height: 2rem; }
-.rel-lane > a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
-.rel-track { position: relative; height: 1.5rem; }
-.rel-lane:not(.rel-axis) + .rel-lane { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-.rel-axis .rel-track span { position: absolute; color: var(--muted); font-size: 0.75rem; padding-left: 3px; }
-.rel-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--border) 60%, transparent); }
-.rel-today { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); z-index: 2; }
-.rel-seg { position: absolute; top: 3px; height: calc(100% - 6px); border-radius: 4px; box-shadow: 0 0 0 1px var(--card);
-    color: var(--ink-on-color); font-size: 0.6875rem; font-weight: 600; line-height: 1.125rem; padding: 0 4px;
-    overflow: hidden; white-space: nowrap; text-overflow: clip; z-index: 1; cursor: default; }
-.rel-seg.carried { color: var(--text); }
-.rel-seg:hover { filter: brightness(1.15); }
 .rel-search { max-width: 18rem; }
 .rel-month-row th { text-align: left; color: var(--primary); font-size: 0.8125rem; background: var(--card-raised); }
 .rel-table tr.current td { background: color-mix(in srgb, var(--pass) 8%, transparent); }
@@ -1059,9 +1043,27 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .vt-head { display: flex; align-items: center; min-width: 0; }
 .vt-head b { overflow: hidden; text-overflow: ellipsis; }
 .vt-now { flex: none; }
+/* release history: one compact mini timeline per app, month labels shared in a header row */
+.rel-vt { min-width: 52rem; }
+.rel-vt-lane { display: grid; grid-template-columns: minmax(7rem, 10rem) 1fr; gap: var(--space-3); align-items: center; }
+.rel-vt-lane > a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
+.rel-vt-lane + .rel-vt-lane:not(:nth-child(2)) { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.rel-vt-months { position: relative; height: 1.25rem; margin: 0 1rem; }
+.rel-vt-months span { position: absolute; color: var(--muted); font-size: 0.75rem; padding-left: 3px; }
+.vt.vt-compact { --L: 2.75rem; --S: 0.75rem; min-width: 40rem; height: calc(var(--axis) + var(--S) + var(--down) * var(--L) + 0.5rem); }
+.vt-compact .vt-grid { bottom: 0; }
+.vt-compact .vt-today { top: calc(var(--axis) - 0.7rem); height: 1.4rem; }
+.vt-compact .vt-dot { left: -0.375rem; top: -0.375rem; width: 0.75rem; height: 0.75rem; }
+.vt-compact .vt-label { width: 6.5rem; padding: 0.15rem 0.4rem; font-size: 0.6875rem; line-height: 1.2; }
+.vt-compact .vt-label b { font-size: 0.8125rem; }
+.vt-compact.vt .vt-center .vt-label { left: -3.25rem; }
+.vt-compact .vt-start .vt-label { left: -0.5rem; }
+.vt-compact .vt-end .vt-label { right: -0.5rem; }
+.vt-span.carried { background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
+.vt-event.carried .vt-dot { background: var(--card); border: 2px solid var(--muted); box-sizing: border-box; box-shadow: none; }
+.vt-key.carried { background: var(--card); border: 2px solid var(--muted); box-sizing: border-box; }
 .vt-key { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--primary); }
 .vt-key.current { background: var(--pass); }
-.app-timeline-version { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-milestones { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
 .app-milestones li { position: relative; display: grid; grid-template-columns: 1rem 1fr; gap: var(--space-3); padding-bottom: var(--space-4); }
 .app-milestones li:not(:last-child)::before { content: ""; position: absolute; left: calc(0.5rem - 1px); top: 1rem; bottom: 0;

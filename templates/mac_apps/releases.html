@@ -55,32 +55,40 @@
     <div class="card-title-row">
         <h2>Timeline</h2>
         <div class="rel-legend muted hint">
-            <span><i class="rel-key new"></i>Deployed in {{ r.year }}</span>
-            <span><i class="rel-key carried"></i>In use from an earlier year</span>
-            <span><i class="rel-key current"></i>Still in use</span>
+            <span><i class="vt-key"></i>Deployed in {{ r.year }}</span>
+            <span><i class="vt-key carried"></i>In use from an earlier year</span>
+            <span><i class="vt-key current"></i>Still in use</span>
             {% if r.today_pct is not none %}<span><i class="rel-key today"></i>Today</span>{% endif %}
         </div>
     </div>
-    <p class="muted hint">One row per app updated in {{ r.year }}. Each bar is a version, from the day it was deployed to the day it was replaced.</p>
-    <div class="rel-timeline">
-        <div class="rel-lane rel-axis">
+    <p class="muted hint">One row per app updated in {{ r.year }}. Each dot is a deployment, placed on the day it went live; the colored line after it shows how long that version stayed in use. Point at a version for details.</p>
+    <div class="vt-scroll">
+    <div class="rel-vt">
+        <div class="rel-vt-lane rel-vt-head">
             <span></span>
-            <div class="rel-track">{% for t in r.month_ticks %}<span style="left: {{ t.left }}%">{{ t.name }}</span>{% endfor %}</div>
+            <div class="rel-vt-months">{% for t in r.month_ticks %}<span style="left: {{ t.left }}%">{{ t.name }}</span>{% endfor %}</div>
         </div>
         {% for lane in r.lanes %}
-        <div class="rel-lane">
+        <div class="rel-vt-lane">
             <a href="{{ url_for('mac_apps.detail', app_id=lane.app.id) }}" title="{{ lane.app.name }}">{{ lane.app.name }}</a>
-            <div class="rel-track">
-                {% for t in r.month_ticks %}<i class="rel-grid" style="left: {{ t.left }}%"></i>{% endfor %}
-                {% if r.today_pct is not none %}<i class="rel-today" style="left: {{ r.today_pct }}%"></i>{% endif %}
+            <div class="vt vt-compact" style="--up: {{ lane.up }}; --down: {{ lane.down }}">
+                {% for t in r.month_ticks %}<i class="vt-grid" style="left: {{ t.left }}%"></i>{% endfor %}
+                <i class="vt-axis"></i>
+                {% for s in lane.segs %}<i class="vt-span{{ ' current' if s.r.current else (' carried' if s.carried) }}" style="left: {{ s.left }}%; width: {{ s.width }}%"></i>{% endfor %}
+                {% if r.today_pct is not none %}<i class="vt-today" style="left: {{ r.today_pct }}%"></i>{% endif %}
                 {% for s in lane.segs %}{% set e = s.r %}
-                <span class="rel-seg {{ 'current' if e.current else ('carried' if s.carried else 'new') }}"
-                      style="left: {{ s.left }}%; width: {{ s.width }}%"
-                      data-tip="{{ lane.app.name }} {{ e.version }}&#10;Deployed {{ e.deployed }}{% if e.deployed_by %} by {{ e.deployed_by }}{% endif %}{% if e.previous %} (replaced {{ e.previous }}){% endif %}&#10;{% if e.current %}Still in use, {{ e.days }} day{{ '' if e.days == 1 else 's' }} so far{% else %}Replaced {{ e.replaced_on or '—' }}, in use {{ e.days }} day{{ '' if e.days == 1 else 's' }}{% endif %}">{{ e.version }}</span>
+                <div class="vt-event vt-{{ s.side }} vt-{{ s.align }}{{ ' current' if e.current }}{{ ' carried' if s.carried }}" style="left: {{ s.left }}%; --lvl: {{ s.level }}"
+                     tabindex="0" data-tip="{{ lane.app.name }} {{ e.version }}&#10;Deployed {{ e.deployed }}{% if e.deployed_by %} by {{ e.deployed_by }}{% endif %}{% if e.previous %} (replaced {{ e.previous }}){% endif %}&#10;{% if e.current %}Still in use, {{ e.days }} day{{ '' if e.days == 1 else 's' }} so far{% else %}Replaced {{ e.replaced_on or '—' }}, in use {{ e.days }} day{{ '' if e.days == 1 else 's' }}{% endif %}"
+                     aria-label="{{ lane.app.name }} {{ e.version }}: deployed {{ e.deployed }}, {% if e.current %}still in use{% else %}replaced {{ e.replaced_on or 'date not recorded' }}{% endif %}">
+                    <i class="vt-stem"></i>
+                    <i class="vt-dot"></i>
+                    <div class="vt-label"><div class="vt-head"><b>{{ e.version }}</b></div><span>{{ s.short }}</span></div>
+                </div>
                 {% endfor %}
             </div>
         </div>
         {% endfor %}
+    </div>
     </div>
 </div>
 

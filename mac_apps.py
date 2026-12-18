@@ -276,10 +276,12 @@ def year_report(records, year, today=None):
                 continue
             left, right = pct(start), pct(end + timedelta(days=1)) if r["current"] else pct(end)
             segs.append({"r": r, "left": left, "width": round(max(right - left, 0.4), 3),
-                         "carried": start < first, "new": start >= first})
-        segs.sort(key=lambda s: s["left"])
+                         "carried": start < first, "new": start >= first,
+                         "short": f"from {start.year}" if start < first else f"{MONTHS[start.month - 1]} {start.day}"})
+        segs.sort(key=lambda s: (s["left"], s["r"]["deployed"]))
+        up, down = _place_labels(segs, RELEASE_LABEL_W)
         lane_app = next(r["app"] for r in entries if r["app"]["id"] == app_id)
-        lanes.append({"app": lane_app, "segs": segs,
+        lanes.append({"app": lane_app, "segs": segs, "up": up, "down": down,
                       "count": sum(1 for r in entries if r["app"]["id"] == app_id)})
     lanes.sort(key=lambda l: l["app"]["name"].lower())
     t = date.fromisoformat(today)
@@ -298,16 +300,16 @@ def _month_add(d, months):
 
 
 TIMELINE_LABEL_W = 18  # a version label's width, in % of the narrowest timeline (9rem of 50rem)
+RELEASE_LABEL_W = 16   # release history lanes: compact labels, 6.5rem of a 42rem lane
 
 
-def _place_labels(lanes):
+def _place_labels(lanes, w=TIMELINE_LABEL_W):
     """Give each deployment's label a place on the timeline: above or below
     the axis ("side"), how far out ("level", 0 = next to the axis) and how it
     lines up with its dot ("align": centred, or left/right-anchored near the
     ends). Labels alternate above and below; one that would overlap a label
     already placed moves to the other side, then further out. Returns how many
-    levels each side uses."""
-    w = TIMELINE_LABEL_W
+    levels each side uses. `lanes` must be ordered left to right."""
     taken = {"up": [], "down": []}  # per side, per level: right edge of the last label
     for i, l in enumerate(lanes):
         x = l["left"]
