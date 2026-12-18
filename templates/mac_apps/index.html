@@ -39,7 +39,7 @@
             {% set a = r.app %}
             <tr data-search="{{ [a.name, a.vendor, a.category, a.bundle_id, r.deployed.version if r.deployed else '', r.pending.version if r.pending else '']|join(' ')|lower }}"
                 data-state="{{ 'none' if not r.deployed else '' }} {{ 'pending' if r.pending else '' }} {{ r.pending.status if r.pending else '' }}">
-                <td><div class="app-cell">{{ app_icon(a) }}<div><a href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
+                <td><div class="app-cell">{{ app_icon(a, 'md') }}<div><a href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
                     {% if a.vendor %}<br><span class="muted hint">{{ a.vendor }}</span>{% endif %}
                     {% if r.deployed %}<br><a class="mac-timeline-link" href="{{ url_for('mac_apps.timeline', app_id=a.id) }}">Timeline</a>{% endif %}</div></div></td>
                 <td>{{ a.category or '' }}</td>
