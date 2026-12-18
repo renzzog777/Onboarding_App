@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "mac_apps/_macros.html" import pill %}
+{% from "mac_apps/_macros.html" import pill, app_icon %}
 {% block title %}{{ app.name }} timeline - Apps Version Control{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / <a href="{{ url_for('mac_apps.detail', app_id=app.id) }}">{{ app.name }}</a> / Timeline</p>
 <div class="card-title-row">
-    <h1>{{ app.name }}: update timeline</h1>
+    <h1 class="app-title">{{ app_icon(app, 'lg') }}<span>{{ app.name }}: update timeline</span></h1>
     <a class="btn secondary" href="{{ url_for('mac_apps.detail', app_id=app.id) }}">Back to {{ app.name }}</a>
 </div>
 <p class="muted">{{ [app.vendor, app.category, app.deployment]|select|join(' · ') or '' }}</p>

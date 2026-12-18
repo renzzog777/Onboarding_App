@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "mac_apps/_macros.html" import app_icon %}
 {% block title %}Release history {{ report.year }} - Apps Version Control{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
@@ -70,7 +71,7 @@
         </div>
         {% for lane in r.lanes %}
         <div class="rel-vt-lane">
-            <a href="{{ url_for('mac_apps.detail', app_id=lane.app.id) }}" title="{{ lane.app.name }}">{{ lane.app.name }}</a>
+            <a class="app-cell" href="{{ url_for('mac_apps.detail', app_id=lane.app.id) }}" title="{{ lane.app.name }}">{{ app_icon(lane.app, 'xs') }}<span>{{ lane.app.name }}</span></a>
             <div class="vt vt-compact" style="--up: {{ lane.up }}; --down: {{ lane.down }}">
                 {% for t in r.month_ticks %}<i class="vt-grid" style="left: {{ t.left }}%"></i>{% endfor %}
                 <i class="vt-axis"></i>

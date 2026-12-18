@@ -7,6 +7,7 @@ no Jamf API connection).
   /it/apps                 catalog: search, add an app, CSV export
   /it/apps/<id>            one app: details, versions, activity log
   /it/apps/<id>/timeline   one app's updates drawn on a timeline
+  /it/apps/<id>/icon.png   the app's icon (optional; mac_app_icons.py normalizes uploads)
   /it/apps/log             activity log of all apps
   /it/apps/releases        release history: every deployment, by year, with a timeline
   /it/apps/import          Excel import: upload, preview, confirm (mac_apps_import.py)
@@ -26,9 +27,10 @@ import time
 import uuid
 from datetime import date, timedelta
 
-from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, send_file, url_for
 
 import database as db
+import mac_app_icons
 import mac_apps_import
 from auth import admin_required
 from automations.workbook import ALLOWED_EXTENSIONS as WORKBOOK_EXTENSIONS, WorkbookError
@@ -398,7 +400,7 @@ def index(error=None, form=None, status=200):
         "none": sum(1 for r in rows if not r["deployed"]),
     }
     return render_template("mac_apps/index.html", rows=rows, counts=counts, deployments=DEPLOYMENTS,
-                           statuses=STATUSES, error=error, form=form or {}), status
+                           statuses=STATUSES, error=error, form=form or {}, icon_accept=mac_app_icons.ACCEPT), status
 
 
 @bp.post("")
@@ -413,6 +415,13 @@ def create():
         problem = DEPLOYED_BY_REQUIRED
     if not problem and len(first["first_deployed_by"]) > 200:
         problem = "A field is too long."
+    icon = None
+    upload = request.files.get("icon")
+    if not problem and upload and upload.filename:
+        try:
+            icon = mac_app_icons.normalize(upload.read(mac_app_icons.MAX_BYTES + 1))
+        except mac_app_icons.IconError as e:
+            problem = f"Icon: {e}"
     if problem:
         return index(error=problem, form={**data, **first}, status=400)
     with db.get_conn() as conn:
@@ -423,6 +432,10 @@ def create():
             (*[data[f] for f in APP_FIELDS], now, now))
         app_id = cur.lastrowid
         _log(conn, app_id, data["name"], "App added")
+        if icon:
+            mac_app_icons.save(app_id, icon)
+            conn.execute("UPDATE mac_apps SET icon_at = ? WHERE id = ?", (now, app_id))
+            _log(conn, app_id, data["name"], "Icon uploaded")
         if first["first_version"]:
             status = first["first_status"]
             conn.execute(
@@ -446,7 +459,8 @@ def detail(app_id, error=None, status=200, open_form=None):
     return render_template("mac_apps/detail.html", app=app, versions=versions, log=log,
                            history=update_history(versions),
                            deployments=DEPLOYMENTS, statuses=STATUSES, error=error,
-                           open_form=open_form, today=_today()), status
+                           open_form=open_form, today=_today(), icon_accept=mac_app_icons.ACCEPT,
+                           icon_size=mac_app_icons.ICON_SIZE), status
 
 
 @bp.get("/<int:app_id>/timeline")
@@ -488,8 +502,49 @@ def delete(app_id):
     with db.get_conn() as conn:
         _log(conn, app_id, app["name"], "App deleted (with its versions)")
         conn.execute("DELETE FROM mac_apps WHERE id = ?", (app_id,))
+    mac_app_icons.remove(app_id)
     flash(f"Deleted “{app['name']}”. Its history stays in the activity log.")
     return redirect(url_for(".index"))
+
+
+# ------------------------------------------------------------------ icons
+
+
+@bp.get("/<int:app_id>/icon.png")
+def icon(app_id):
+    app = get_app(app_id)
+    if not app["icon_at"] or not os.path.exists(mac_app_icons.path(app_id)):
+        abort(404)
+    # The page links it as icon.png?v=<icon_at>, so a new upload gets a new URL.
+    return send_file(mac_app_icons.path(app_id), mimetype="image/png", max_age=30 * 86400)
+
+
+@bp.post("/<int:app_id>/icon")
+def upload_icon(app_id):
+    app = get_app(app_id)
+    upload = request.files.get("icon")
+    try:
+        png = mac_app_icons.normalize(upload.read(mac_app_icons.MAX_BYTES + 1) if upload and upload.filename else b"")
+    except mac_app_icons.IconError as e:
+        return detail(app_id, error=f"Icon: {e}", status=400, open_form="icon")
+    mac_app_icons.save(app_id, png)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mac_apps SET icon_at = ?, updated_at = ? WHERE id = ?", (db._now(), db._now(), app_id))
+        _log(conn, app_id, app["name"], "Icon replaced" if app["icon_at"] else "Icon uploaded")
+    flash(f"Icon saved, resized to {mac_app_icons.ICON_SIZE}×{mac_app_icons.ICON_SIZE}.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+@bp.post("/<int:app_id>/icon/delete")
+def delete_icon(app_id):
+    app = get_app(app_id)
+    mac_app_icons.remove(app_id)
+    if app["icon_at"]:
+        with db.get_conn() as conn:
+            conn.execute("UPDATE mac_apps SET icon_at = '', updated_at = ? WHERE id = ?", (db._now(), app_id))
+            _log(conn, app_id, app["name"], "Icon removed")
+        flash("Icon removed.")
+    return redirect(url_for(".detail", app_id=app_id))
 
 
 # ------------------------------------------------------------------ versions

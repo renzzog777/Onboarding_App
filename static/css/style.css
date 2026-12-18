@@ -1005,6 +1005,23 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
     background: var(--card-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm);
     padding: var(--space-2) var(--space-3); font-size: 0.8125rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
 
+/* Apps Version Control: app icons (stored normalized to 256x256 PNG by mac_app_icons.py) */
+.app-icon { flex: none; display: inline-grid; place-items: center; object-fit: contain; vertical-align: middle; }
+.app-icon-xs { width: 1.25rem; height: 1.25rem; border-radius: 0.3rem; font-size: 0.6875rem; }
+.app-icon-sm { width: 2rem; height: 2rem; border-radius: 0.45rem; font-size: 0.875rem; }
+.app-icon-lg { width: 3rem; height: 3rem; border-radius: 0.7rem; font-size: 1.25rem; }
+.app-icon-xl { width: 8rem; height: 8rem; border-radius: 1.5rem; font-size: 3rem; }
+.app-icon-blank { background: color-mix(in srgb, var(--primary) 18%, var(--card)); color: var(--primary); font-weight: 700;
+    border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); box-sizing: border-box; }
+.app-cell { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.rel-vt-lane > a.app-cell { gap: var(--space-2); }
+.rel-vt-lane > a.app-cell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-title { display: flex; align-items: center; gap: var(--space-3); }
+.icon-editor { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-5); margin-top: var(--space-3); }
+.icon-editor > div { flex: 1 1 18rem; display: grid; gap: var(--space-3); }
+.icon-editor img.app-icon-xl { background: repeating-conic-gradient(color-mix(in srgb, var(--muted) 18%, transparent) 0 25%, transparent 0 50%) 0 0 / 1rem 1rem;
+    border: 1px solid var(--border); }
+
 /* Apps Version Control: one app's update timeline (/it/apps/<id>/timeline) */
 /* one axis, a dot per deployment, label cards above/below on stems; levels come from mac_apps._place_labels */
 .vt-scroll { overflow-x: auto; margin-top: var(--space-3); padding: 0 var(--space-2); }

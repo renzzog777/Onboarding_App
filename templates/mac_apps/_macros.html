@@ -2,6 +2,15 @@
 <span class="status-pill v-{{ status|replace(' ', '-') }}">{{ status }}</span>
 {%- endmacro %}
 
+{# An app's icon, or a tile with its first letter when it has none. size: sm (catalog), md, lg (app page). #}
+{% macro app_icon(a, size='sm') -%}
+{% if a.icon_at -%}
+<img class="app-icon app-icon-{{ size }}" src="{{ url_for('mac_apps.icon', app_id=a.id, v=a.icon_at) }}" alt="" loading="lazy">
+{%- else -%}
+<span class="app-icon app-icon-{{ size }} app-icon-blank" aria-hidden="true">{{ (a.name or '?')[:1]|upper }}</span>
+{%- endif %}
+{%- endmacro %}
+
 {% macro app_fields(deployments, a) -%}
 <div class="form-grid">
     <label>App name <span class="muted">(required)</span>
