@@ -45,6 +45,9 @@ DEPLOYMENTS = [
     "Patch Management",
     "Manual / other",
 ]
+CATEGORY_PRESETS = ["Browser", "Communication", "Productivity", "Security", "Remote support", "VPN", "Utilities",
+                    "Development", "Design"]
+CATEGORY_OTHER = "__other__"  # the Category drop-down's "Other" choice; the text box beside it holds the name
 APP_FIELDS = ("name", "bundle_id", "vendor", "category", "deployment", "notes")
 VERSION_FIELDS = ("version", "status", "release_date", "deployed_date", "retired_date", "deployed_by")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -82,6 +85,25 @@ def _log(conn, app_id, app_name, message):
 def _clean(form, fields):
     return {f: " ".join(form.get(f, "").split()) if f != "notes" else form.get(f, "").strip()
             for f in fields}
+
+
+def _app_form(form):
+    """The app fields of a submitted add/edit form. Category comes from a
+    drop-down; its Other choice takes the typed name from category_other."""
+    data = _clean(form, APP_FIELDS)
+    if data["category"] == CATEGORY_OTHER:
+        data["category"] = " ".join(form.get("category_other", "").split())
+    return data
+
+
+def categories():
+    """Choices for the Category drop-down: the usual ones plus every category already in use."""
+    with db.get_conn() as conn:
+        used = [r[0] for r in conn.execute("SELECT DISTINCT category FROM mac_apps WHERE category != ''")]
+    seen = {}
+    for c in CATEGORY_PRESETS + used:
+        seen.setdefault(c.lower(), c)
+    return sorted(seen.values(), key=str.lower)
 
 
 def _app_problem(data, app_id=None):
@@ -400,12 +422,13 @@ def index(error=None, form=None, status=200):
         "none": sum(1 for r in rows if not r["deployed"]),
     }
     return render_template("mac_apps/index.html", rows=rows, counts=counts, deployments=DEPLOYMENTS,
-                           statuses=STATUSES, error=error, form=form or {}, icon_accept=mac_app_icons.ACCEPT), status
+                           statuses=STATUSES, error=error, form=form or {}, icon_accept=mac_app_icons.ACCEPT,
+                           categories=categories()), status
 
 
 @bp.post("")
 def create():
-    data = _clean(request.form, APP_FIELDS)
+    data = _app_form(request.form)
     first = _clean(request.form, ("first_version", "first_status", "first_deployed_by"))
     if first["first_status"] not in STATUSES:
         first["first_status"] = "Deployed"
@@ -459,7 +482,7 @@ def detail(app_id, error=None, status=200, open_form=None):
     return render_template("mac_apps/detail.html", app=app, versions=versions, log=log,
                            history=update_history(versions),
                            deployments=DEPLOYMENTS, statuses=STATUSES, error=error,
-                           open_form=open_form, today=_today(), icon_accept=mac_app_icons.ACCEPT,
+                           open_form=open_form, today=_today(), icon_accept=mac_app_icons.ACCEPT, categories=categories(),
                            icon_size=mac_app_icons.ICON_SIZE), status
 
 
@@ -476,7 +499,7 @@ def timeline(app_id):
 @bp.post("/<int:app_id>/edit")
 def edit(app_id):
     app = get_app(app_id)
-    data = _clean(request.form, APP_FIELDS)
+    data = _app_form(request.form)
     problem = _app_problem(data, app_id)
     if problem:
         return detail(app_id, error=problem, status=400, open_form="app")

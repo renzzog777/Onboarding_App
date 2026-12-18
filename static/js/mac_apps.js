@@ -35,4 +35,17 @@
             select.form.submit();
         });
     });
+
+    // Category drop-down: "Other" shows a box for typing a new category.
+    document.querySelectorAll("select[data-category]").forEach((select) => {
+        const other = select.parentElement.querySelector(".category-other");
+        function update() {
+            const on = select.value === "__other__";
+            other.hidden = !on;
+            other.required = on;
+            if (on && document.activeElement === select) other.focus();
+        }
+        select.addEventListener("change", update);
+        update();
+    });
 })();

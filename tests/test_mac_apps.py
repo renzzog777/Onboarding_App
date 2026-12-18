@@ -443,3 +443,24 @@ def test_app_timeline_page_and_buttons(it):
     assert f"/it/apps/{z}/timeline" not in it.get("/it/apps").data.decode()
     assert it.get("/it/apps/99999/timeline").status_code == 404
     assert app_module.app.test_client().get(f"/it/apps/{i}/timeline").status_code == 302  # IT login needed
+
+
+def test_category_is_a_dropdown_with_other(it):
+    add_app(it)  # category Communication
+    i = app_id()
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert '<select name="category" data-category>' in page and "<option selected>Communication</option>" in page
+    assert "<option>Security</option>" in page and 'value="__other__"' in page and "datalist" not in page
+
+    def edit(**fields):
+        data = {"name": "Microsoft Teams", "vendor": "Microsoft", "deployment": "Jamf App Installers", **fields}
+        return it.post(f"/it/apps/{i}/edit", data=data)
+
+    edit(category="Security")  # picking another option replaces the old one directly
+    assert mac_apps.get_app(i)["category"] == "Security"
+    edit(category="__other__", category_other="  Video   conferencing ")
+    assert mac_apps.get_app(i)["category"] == "Video conferencing"
+    # A category typed once becomes a choice for every app.
+    assert "<option>Video conferencing</option>" in it.get("/it/apps").data.decode()
+    edit(category="")
+    assert mac_apps.get_app(i)["category"] == ""

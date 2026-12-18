@@ -60,7 +60,7 @@
 <details class="card add-card" {{ 'open' if error or not rows }}>
     <summary><h2>Add an app</h2></summary>
     <form method="POST" action="{{ url_for('mac_apps.create') }}" enctype="multipart/form-data">{{ csrf_field() }}
-        {{ app_fields(deployments, form) }}
+        {{ app_fields(deployments, form, categories) }}
         <label>Icon <span class="muted">(optional; resized to 256×256, you can add or change it later)</span>
             <input type="file" name="icon" accept="{{ icon_accept }}">
         </label>

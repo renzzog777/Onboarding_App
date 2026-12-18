@@ -144,7 +144,7 @@
 <details class="card add-card" {{ 'open' if open_form == 'app' }}>
     <summary><h2>Edit app details</h2></summary>
     <form method="POST" action="{{ url_for('mac_apps.edit', app_id=app.id) }}">{{ csrf_field() }}
-        {{ app_fields(deployments, request.form if open_form == 'app' else dict(app)) }}
+        {{ app_fields(deployments, request.form if open_form == 'app' else dict(app), categories) }}
         <button type="submit">Save</button>
     </form>
     <form method="POST" action="{{ url_for('mac_apps.delete', app_id=app.id) }}" onsubmit="return confirm('Delete {{ app.name|e }} and all its versions? The activity log keeps a record.');">{{ csrf_field() }}

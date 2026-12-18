@@ -1121,3 +1121,4 @@ details.add-card:not(.card) { margin-bottom: var(--space-5); }
 .temp-password { border-left: 3px solid var(--warn); }
 .temp-password-value { font-size: 1.25rem; letter-spacing: 0.05em; user-select: all; padding: 2px 8px; background: var(--card-raised); border-radius: var(--radius-sm, 4px); }
 .users-table .status-pill + .status-pill { margin-left: var(--space-1, 4px); }
+.category-other { margin-top: var(--space-2); }
