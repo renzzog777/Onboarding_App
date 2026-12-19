@@ -60,7 +60,7 @@
             </td>
             <td class="row-actions">
                 <form method="POST" action="{{ url_for('automations.maestro_delete', run_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this run and its files?');">{{ csrf_field() }}
-                    <button type="submit" class="secondary small-btn">Delete</button>
+                    <button type="submit" class="secondary small-btn danger">Delete</button>
                 </form>
             </td>
         </tr>

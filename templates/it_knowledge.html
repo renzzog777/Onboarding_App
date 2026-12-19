@@ -66,7 +66,7 @@
                     {% endif %}
                     &middot;
                     <form method="POST" action="{{ url_for('it_knowledge.delete', doc_id=d['id']) }}" class="inline-form" onsubmit="return confirm('Delete this document? Its file, Markdown and IT Assistant index are removed.');">{{ csrf_field() }}
-                        <button type="submit" class="secondary small-btn">Delete</button>
+                        <button type="submit" class="secondary small-btn danger">Delete</button>
                     </form>
                 </td>
             </tr>

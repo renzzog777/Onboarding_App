@@ -78,7 +78,7 @@
                     </details>
                     &middot;
                     <form method="POST" action="{{ url_for('mac_apps.delete_version', app_id=app.id, version_id=v.id) }}" class="inline-form" onsubmit="return confirm('Delete version {{ v.version }}? The activity log keeps a record of it.');">{{ csrf_field() }}
-                        <button type="submit" class="secondary small-btn">Delete</button>
+                        <button type="submit" class="secondary small-btn danger">Delete</button>
                     </form>
                 </td>
             </tr>
@@ -134,7 +134,7 @@
             </form>
             {% if app.icon_at %}
             <form method="POST" action="{{ url_for('mac_apps.delete_icon', app_id=app.id) }}" onsubmit="return confirm('Remove the icon of {{ app.name|e }}?');">{{ csrf_field() }}
-                <button type="submit" class="btn secondary">Remove icon</button>
+                <button type="submit" class="btn secondary danger">Remove icon</button>
             </form>
             {% endif %}
         </div>
@@ -148,7 +148,7 @@
         <button type="submit">Save</button>
     </form>
     <form method="POST" action="{{ url_for('mac_apps.delete', app_id=app.id) }}" onsubmit="return confirm('Delete {{ app.name|e }} and all its versions? The activity log keeps a record.');">{{ csrf_field() }}
-        <button type="submit" class="secondary">Delete app</button>
+        <button type="submit" class="secondary danger">Delete app</button>
     </form>
 </details>
 

@@ -31,7 +31,7 @@
                 <td>{{ s['full_name'] }}</td>
                 <td>{{ s['cim_number'] }}</td>
                 <td>{{ s['created_at'][:16].replace('T', ' ') }}</td>
-                <td>{{ s['network_type'] or '&mdash;' }}</td>
+                <td>{{ s['network_type'] or '—' }}</td>
                 <td>
                     {% if s['status'] == 'completed' %}
                         <span class="status-pill {{ s['overall_result'] }}">{{ s['overall_result'] }}</span>
@@ -56,7 +56,7 @@
                 <td>
                     <form method="POST" action="{{ url_for('delete_session', session_id=s['id']) }}" style="display:inline;" onsubmit="return confirm('Delete this report permanently? This also removes its PDF, snapshot, and recording files. This cannot be undone.');">{{ csrf_field() }}
                         <input type="hidden" name="q" value="{{ query }}">
-                        <button type="submit" class="secondary" style="margin:0;padding:4px 10px;font-size:.78rem;">Delete</button>
+                        <button type="submit" class="secondary small-btn danger">Delete</button>
                     </form>
                 </td>
             </tr>

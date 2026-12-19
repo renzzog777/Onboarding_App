@@ -90,7 +90,7 @@
                     &middot;
                     <form method="POST" action="{{ url_for('users.delete', user_id=u.id) }}" class="inline-form"
                           onsubmit="return confirm('Remove the account {{ u.username|e }} ({{ u.full_name|e }})? They will no longer be able to open the IT Workspace.');">{{ csrf_field() }}
-                        <button type="submit" class="secondary small-btn">Remove</button>
+                        <button type="submit" class="secondary small-btn danger">Remove</button>
                     </form>
                     {% else %}
                     &middot; <a href="{{ url_for('users.change_password') }}">Change my password</a>
