@@ -125,3 +125,17 @@ def test_lookup_failure_never_raises(monkeypatch):
 def test_rename_visible(client):
     assert b"Onboarding Tests" in client.get("/").data
     assert b"Peripheral" not in client.get("/tests").data
+
+
+def test_pdf_report_shows_keyboard_layout(tmp_path, monkeypatch):
+    import pdf_report
+    monkeypatch.setattr(pdf_report, "REPORTS_DIR", str(tmp_path))
+    keyboard = {"layout": "Macally MKEYE", "keys_pressed": ["KeyA"], "keys_total": 88,
+                "percent_tested": 1, "missing_keys": ["Keypad 7", "Right Control"],
+                "incomplete_reason": "test"}
+    status, note = pdf_report.evaluate_keyboard(keyboard)
+    assert status != "PASS" and "Keypad 7, Right Control" in note
+    path, _ = pdf_report.generate(1, "Test Person", "123", {}, keyboard, {}, {})
+    import subprocess
+    text = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True).stdout
+    assert "Macally MKEYE" in text and "1 of 88" in text
