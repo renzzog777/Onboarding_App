@@ -31,7 +31,7 @@
     <button id="continueBtn">Continue to Keyboard Test</button>
 </div>
 <script>
-    window.SESSION_ID = {{ test_session['id'] }};
+    window.SESSION_ID = {{ test_session['token']|tojson }};
     window.NEXT_TEST = "keyboard";
 </script>
 <script src="{{ url_for('static', filename='js/mouse_test.js') }}"></script>

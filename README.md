@@ -513,6 +513,18 @@ workers, the knowledge base worker, the Ping Monitor service).
   exists.
 - Advisors never have access to download PDF reports or voice recordings
   directly — only IT, via Peripheral Test Results.
+- An advisor's test pages are addressed by a random 24-character code
+  (`/test/mouse/<code>`, `/result/<code>`), not the session number, so
+  nobody can browse other advisors' sessions. Once a session is finished
+  its results are locked: the report can't be changed afterwards.
+- The test pages need no login, so their uploads are limited: a webcam
+  snapshot must be a JPEG under 5 MB and a voice recording WebM/MP4/Ogg
+  audio under 20 MB; redoing a test replaces its earlier file; media is
+  refused when the disk has under 2 GB free; and one connection can start
+  at most 20 tests an hour.
+- After login, the app only returns to a page on the same site (`safe_next`).
+- Every response forbids framing by other sites (`X-Frame-Options`,
+  `frame-ancestors`), MIME sniffing and cross-site referrers.
 - The IT Workspace uses per-person accounts (see IT Workspace above);
   everything in it, downloads included, needs the login.
 - Every form and fetch() POST carries a per-session CSRF token (`csrf.py`);

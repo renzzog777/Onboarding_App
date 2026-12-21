@@ -26,7 +26,7 @@
     <button id="continueBtn">Continue to Headset Test</button>
 </div>
 <script>
-    window.SESSION_ID = {{ test_session['id'] }};
+    window.SESSION_ID = {{ test_session['token']|tojson }};
     window.NEXT_TEST = "headset";
 </script>
 <script src="{{ url_for('static', filename='js/keyboard_test.js') }}"></script>

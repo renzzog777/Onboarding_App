@@ -202,17 +202,19 @@ def ready(col=kb_config.TUTORIALS):
 # ---------------------------------------------------------------- rate limit
 
 
-def rate_limited(key):
-    """Sliding-window limit shared by all Gunicorn workers."""
+def rate_limited(key, limit=RATE_LIMIT, window=RATE_WINDOW):
+    """Sliding-window limit shared by all Gunicorn workers: True once `key`
+    has had `limit` hits in the last `window` seconds."""
     now = time.time()
     os.makedirs(DATA_DIR, exist_ok=True)
     conn = sqlite3.connect(RATE_DB, timeout=5, isolation_level=None)
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS hits (k TEXT NOT NULL, t REAL NOT NULL)")
         conn.execute("BEGIN IMMEDIATE")
-        conn.execute("DELETE FROM hits WHERE t < ?", (now - RATE_WINDOW,))
+        conn.execute("DELETE FROM hits WHERE (k = ? AND t < ?) OR t < ?",
+                     (key, now - window, now - 86400))
         (count,) = conn.execute("SELECT COUNT(*) FROM hits WHERE k = ?", (key,)).fetchone()
-        if count >= RATE_LIMIT:
+        if count >= limit:
             conn.execute("COMMIT")
             return True
         conn.execute("INSERT INTO hits (k, t) VALUES (?, ?)", (key, now))

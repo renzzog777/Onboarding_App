@@ -5,6 +5,7 @@ No ORM - plain sqlite3, kept intentionally simple.
 """
 import sqlite3
 import json
+import secrets
 import os
 from datetime import datetime, timezone
 
@@ -189,11 +190,16 @@ def init_db():
     conn.execute("UPDATE mac_app_versions SET status = 'Deprecated' WHERE status = 'Retired'")
     # Same lightweight migration pattern for sessions created before the
     # network_type/client_ip columns existed.
-    for column in ("network_type", "client_ip", "network_raw_info", "network_result"):
+    for column in ("network_type", "client_ip", "network_raw_info", "network_result", "token"):
         try:
             conn.execute(f"ALTER TABLE sessions ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError:
             pass
+    # Advisor pages are addressed by a random token, not the row number,
+    # so nobody can walk /result/1, /result/2... (added 2026-12-21).
+    for (sid,) in conn.execute("SELECT id FROM sessions WHERE token IS NULL").fetchall():
+        conn.execute("UPDATE sessions SET token = ? WHERE id = ?", (new_token(), sid))
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS sessions_token ON sessions(token)")
     conn.commit()
     conn.close()
 
@@ -202,14 +208,19 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def new_token():
+    return secrets.token_urlsafe(18)  # 24 characters, 144 random bits
+
+
 def create_session(full_name, cim_number, network_type=None, client_ip=None):
+    """Returns the new row id; get_session(id)["token"] addresses its pages."""
     conn = get_conn()
     cur = conn.execute(
         """
-        INSERT INTO sessions (full_name, cim_number, created_at, status, network_type, client_ip)
-        VALUES (?, ?, ?, 'in_progress', ?, ?)
+        INSERT INTO sessions (full_name, cim_number, created_at, status, network_type, client_ip, token)
+        VALUES (?, ?, ?, 'in_progress', ?, ?, ?)
         """,
-        (full_name, cim_number, _now(), network_type, client_ip),
+        (full_name, cim_number, _now(), network_type, client_ip, new_token()),
     )
     conn.commit()
     session_id = cur.lastrowid
@@ -220,6 +231,13 @@ def create_session(full_name, cim_number, network_type=None, client_ip=None):
 def get_session(session_id):
     conn = get_conn()
     row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    conn.close()
+    return row
+
+
+def get_session_by_token(token):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
     conn.close()
     return row
 
