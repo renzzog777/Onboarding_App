@@ -1,7 +1,8 @@
 """
 automations/
 Admin-only Automations module. Each automation is a section of the
-/automations hub; the first one is Maestro.
+/automations hub: Maestro and the Alternative Tracker
+(automations/tracker.py).
 
 Maestro: takes the Training Roster and the Credentials Roster (Excel or CSV)
 and builds the Onboarding file (automations/maestro.py holds the rules).
@@ -186,9 +187,17 @@ def maestro_delete(run_id):
     return redirect(url_for(".maestro_page"))
 
 
-# ---------- Maestro > Alternative Tracker ----------
+# ---------- Alternative Tracker ----------
 
 @bp.route("/maestro/tracker")
+@bp.route("/maestro/tracker/<path:rest>")
+@admin_required
+def tracker_old_address(rest=""):
+    """The tracker used to live under Maestro: send old links to its page."""
+    return redirect(url_for(".tracker_page"), code=301)
+
+
+@bp.route("/tracker")
 @admin_required
 def tracker_page():
     run_id = request.args.get("run")
@@ -204,7 +213,7 @@ def tracker_page():
     )
 
 
-@bp.route("/maestro/tracker/run", methods=["POST"])
+@bp.route("/tracker/run", methods=["POST"])
 @admin_required
 def tracker_run():
     try:
@@ -215,7 +224,7 @@ def tracker_run():
     return redirect(url_for(".tracker_page", run=run["id"]))
 
 
-@bp.route("/maestro/tracker/runs/<run_id>/<kind>")
+@bp.route("/tracker/runs/<run_id>/<kind>")
 @admin_required
 def tracker_run_download(run_id, kind):
     run = tracker.load_run(run_id)
@@ -231,7 +240,7 @@ def tracker_run_download(run_id, kind):
                      download_name=download_name)
 
 
-@bp.route("/maestro/tracker/runs/<run_id>/delete", methods=["POST"])
+@bp.route("/tracker/runs/<run_id>/delete", methods=["POST"])
 @admin_required
 def tracker_run_delete(run_id):
     if not tracker.delete_run(run_id):

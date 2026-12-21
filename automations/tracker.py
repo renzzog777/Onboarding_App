@@ -1,5 +1,5 @@
 """
-Maestro > Alternative Tracker: an alternative tracker for the onboarding
+Automations > Alternative Tracker: an alternative tracker for the onboarding
 process, built from the Wave Tracker, the Shipping Sheet and the
 Credentials Roster.
 
@@ -23,7 +23,7 @@ layout of their example tracker, 2026-12-21):
   formulas that break in Excel).
 
 Each run (the three inputs and the tracker) is kept under
-data/automations/maestro_tracker/runs/<run id>/. Runs hold personal data
+data/automations/alternative_tracker/runs/<run id>/. Runs hold personal data
 and passwords, so each can be deleted.
 """
 import json
@@ -38,8 +38,8 @@ RUN_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 
 RULES_READY = True
 RUNS_DIR = os.environ.get(
-    "MAESTRO_TRACKER_RUNS_DIR",
-    os.path.join(BASE_DIR, "data", "automations", "maestro_tracker", "runs"),
+    "ALT_TRACKER_RUNS_DIR",
+    os.path.join(BASE_DIR, "data", "automations", "alternative_tracker", "runs"),
 )
 # Inputs of a tracker run: (key, label).
 INPUTS = (

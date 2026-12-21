@@ -1,4 +1,4 @@
-"""Maestro > Alternative Tracker: admin-only generator page."""
+"""Automations > Alternative Tracker: admin-only generator page."""
 import it_login  # noqa: E402
 import io
 import json
@@ -31,20 +31,26 @@ def clean():
 
 
 def test_tracker_needs_admin(client):
-    r = client.get("/automations/maestro/tracker")
+    r = client.get("/automations/tracker")
     assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
-    client.post("/automations/maestro/tracker/run", data={})
+    client.post("/automations/tracker/run", data={})
     assert not tracker.list_runs()
 
 
-def test_maestro_links_to_tracker(admin):
-    page = admin.get("/automations/maestro").data.decode()
-    assert 'href="/automations/maestro/tracker"' in page
-    page = admin.get("/automations/maestro/tracker").data.decode()
+def test_tracker_is_its_own_automation(admin):
+    hub = admin.get("/automations/").data.decode()
+    assert 'class="home-tile" href="/automations/tracker"' in hub
+    maestro = admin.get("/automations/maestro").data.decode()
+    assert "/automations/tracker" not in maestro and "subnav" not in maestro
+    r = admin.get("/automations/maestro/tracker")  # old address
+    assert r.status_code == 301 and r.headers["Location"].endswith("/automations/tracker")
+    assert admin.get("/automations/maestro/tracker/runs/x/output").status_code == 301
+    page = admin.get("/automations/tracker").data.decode()
     for label in ("Wave Tracker", "Shipping Sheet", "Credentials Roster", "Upload and generate"):
         assert label in page
     assert "Samples" not in page and "sample" not in page.lower()
-    assert admin.post("/automations/maestro/tracker/examples").status_code in (404, 405)
+    assert admin.post("/automations/tracker/examples").status_code in (404, 405)
+    assert "Maestro" not in page.split("</header>")[1].split("Check whether")[0]
 
 
 # ---------- generator ----------
@@ -145,23 +151,23 @@ def test_build_tracker_errors(tmp_path):
 
 
 def test_run_page_generate_download_delete(admin):
-    r = admin.post("/automations/maestro/tracker/run", data={
+    r = admin.post("/automations/tracker/run", data={
         "wave": (csv_file(WAVE), "Wave.csv"), "shipping": (csv_file(SHIPPING), "Ship.csv"),
         "credentials": (csv_file(CREDS), "Creds.csv")}, content_type="multipart/form-data", follow_redirects=True)
     page = r.data.decode()
     assert "Alternative Tracker ready. 4 people." in page and "Check:" in page
     [run] = tracker.list_runs()
-    r = admin.get(f"/automations/maestro/tracker/runs/{run['id']}/output")
+    r = admin.get(f"/automations/tracker/runs/{run['id']}/output")
     assert r.status_code == 200 and run["output"] in r.headers["Content-Disposition"]
-    assert admin.get(f"/automations/maestro/tracker/runs/{run['id']}/shipping").data.startswith(b"Status,CIM")
-    assert admin.get(f"/automations/maestro/tracker/runs/{run['id']}/nope").status_code == 404
-    r = admin.post(f"/automations/maestro/tracker/runs/{run['id']}/delete", follow_redirects=True)
+    assert admin.get(f"/automations/tracker/runs/{run['id']}/shipping").data.startswith(b"Status,CIM")
+    assert admin.get(f"/automations/tracker/runs/{run['id']}/nope").status_code == 404
+    r = admin.post(f"/automations/tracker/runs/{run['id']}/delete", follow_redirects=True)
     assert "Run deleted." in r.data.decode() and not tracker.list_runs()
 
 
 def test_run_needs_all_three_files(admin, client):
-    r = admin.post("/automations/maestro/tracker/run", data={
+    r = admin.post("/automations/tracker/run", data={
         "wave": (csv_file(WAVE), "Wave.csv")}, content_type="multipart/form-data", follow_redirects=True)
     assert "Choose the Wave Tracker, the Shipping Sheet and the Credentials Roster" in r.data.decode()
     assert not tracker.list_runs()
-    assert admin.get("/automations/maestro/tracker?run=20990101-000000-abcdef").status_code == 404
+    assert admin.get("/automations/tracker?run=20990101-000000-abcdef").status_code == 404
