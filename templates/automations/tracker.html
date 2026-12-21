@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Alternative Tracker · Maestro{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('automations.index') }}">Automations</a> / <a href="{{ url_for('automations.maestro_page') }}">Maestro</a> / Alternative Tracker</p>
+{% set maestro_section = 'tracker' %}{% include "automations/_maestro_nav.html" %}
+
+<div class="card">
+    <h1>Alternative Tracker</h1>
+    <p class="muted">An alternative tracker for the onboarding process, built by Maestro.</p>
+    {% if rules_ready %}
+        <p class="upload-ok">The tracker generator is ready.</p>
+    {% elif examples %}
+        <p class="flash-note">Example received. The tracker generator is being built from it; until then nothing is generated here.</p>
+    {% else %}
+        <p class="flash-note">Not set up yet. Upload an example tracker below so the generator can be built from it.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Upload an example</h2>
+    <p class="muted">Upload a finished tracker as you want Maestro to produce it. If it was made from other files (for example the Training Roster or the Credentials Roster), upload those too, so the rules can be checked against them.</p>
+    <form method="POST" action="{{ url_for('automations.tracker_example_upload') }}" enctype="multipart/form-data">{{ csrf_field() }}
+        <label for="example">Example file</label>
+        <input type="file" id="example" name="example" accept="{{ accept }}" required>
+        <label for="notes">Notes <span class="muted">(optional)</span></label>
+        <textarea id="notes" name="notes" rows="4" maxlength="{{ notes_max }}" placeholder="What is this file? Which columns are filled by hand, and where does each value come from?"></textarea>
+        <p class="muted hint">Excel (.xlsx, .xlsm, .xls), .csv, .pdf or .docx, up to 100 MB.</p>
+        {% for category, message in get_flashed_messages(with_categories=true) %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endfor %}
+        <button type="submit">Upload example</button>
+    </form>
+</div>
+
+{% if examples %}
+<div class="card">
+    <h2>Uploaded examples</h2>
+    <p class="muted hint">Examples may contain personal data: delete them once they are no longer needed.</p>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>Uploaded</th><th>File</th><th>Notes</th><th></th></tr></thead>
+        <tbody>
+        {% for e in examples %}
+        <tr>
+            <td>{{ e['uploaded_at'][:16].replace('T', ' ') }}</td>
+            <td><a href="{{ url_for('automations.tracker_example_download', example_id=e['id']) }}">{{ e['filename'] }}</a></td>
+            <td>{{ e['notes'] or '—' }}</td>
+            <td class="row-actions">
+                <form method="POST" action="{{ url_for('automations.tracker_example_delete', example_id=e['id']) }}" class="inline-form" onsubmit="return confirm('Delete this example?');">{{ csrf_field() }}
+                    <button type="submit" class="secondary small-btn danger">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

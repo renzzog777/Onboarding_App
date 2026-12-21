@@ -31,7 +31,7 @@ from flask import (
 
 from auth import admin_required
 
-from . import maestro
+from . import maestro, tracker
 from .workbook import ALLOWED_EXTENSIONS
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -182,3 +182,48 @@ def maestro_delete(run_id):
     shutil.rmtree(_run_dir(run_id))
     flash("Run deleted.")
     return redirect(url_for(".maestro_page"))
+
+
+# ---------- Maestro > Alternative Tracker ----------
+
+@bp.route("/maestro/tracker")
+@admin_required
+def tracker_page():
+    return render_template(
+        "automations/tracker.html",
+        examples=tracker.list_examples(),
+        accept=",".join("." + e for e in sorted(tracker.EXAMPLE_EXTENSIONS)),
+        rules_ready=tracker.RULES_READY,
+        notes_max=tracker.NOTES_MAX,
+    )
+
+
+@bp.route("/maestro/tracker/examples", methods=["POST"])
+@admin_required
+def tracker_example_upload():
+    try:
+        example = tracker.save_example(request.files.get("example"), request.form.get("notes", ""))
+    except tracker.ExampleError as e:
+        flash(str(e))
+    else:
+        flash(f"Example uploaded: {example['filename']}.", "ok")
+    return redirect(url_for(".tracker_page"))
+
+
+@bp.route("/maestro/tracker/examples/<example_id>/download")
+@admin_required
+def tracker_example_download(example_id):
+    example = tracker.load_example(example_id)
+    if not example:
+        abort(404)
+    return send_file(os.path.join(tracker.example_dir(example_id), example["stored"]),
+                     as_attachment=True, download_name=example["filename"])
+
+
+@bp.route("/maestro/tracker/examples/<example_id>/delete", methods=["POST"])
+@admin_required
+def tracker_example_delete(example_id):
+    if not tracker.delete_example(example_id):
+        abort(404)
+    flash("Example deleted.", "ok")
+    return redirect(url_for(".tracker_page"))
