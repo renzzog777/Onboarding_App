@@ -189,8 +189,16 @@ def maestro_delete(run_id):
 @bp.route("/maestro/tracker")
 @admin_required
 def tracker_page():
+    run_id = request.args.get("run")
+    run = tracker.load_run(run_id) if run_id else None
+    if run_id and not run:
+        abort(404)
     return render_template(
         "automations/tracker.html",
+        run=run,
+        runs=tracker.list_runs(),
+        inputs=tracker.INPUTS,
+        run_accept=",".join("." + e for e in sorted(ALLOWED_EXTENSIONS)),
         examples=tracker.list_examples(),
         accept=",".join("." + e for e in sorted(tracker.EXAMPLE_EXTENSIONS)),
         rules_ready=tracker.RULES_READY,
@@ -232,4 +240,40 @@ def tracker_example_delete(example_id):
     if not tracker.delete_example(example_id):
         abort(404)
     flash("Sample deleted.", "ok")
+    return redirect(url_for(".tracker_page"))
+
+
+@bp.route("/maestro/tracker/run", methods=["POST"])
+@admin_required
+def tracker_run():
+    try:
+        run = tracker.new_run({key: request.files.get(key) for key, _ in tracker.INPUTS})
+    except tracker.TrackerError as e:
+        flash(str(e), "run")
+        return redirect(url_for(".tracker_page"))
+    return redirect(url_for(".tracker_page", run=run["id"]))
+
+
+@bp.route("/maestro/tracker/runs/<run_id>/<kind>")
+@admin_required
+def tracker_run_download(run_id, kind):
+    run = tracker.load_run(run_id)
+    if not run:
+        abort(404)
+    if kind == "output" and run.get("output"):
+        name, download_name = run["output"], run["output"]
+    elif kind in run["inputs"]:
+        name, download_name = run["inputs"][kind]["stored"], run["inputs"][kind]["filename"]
+    else:
+        abort(404)
+    return send_file(os.path.join(tracker.run_dir(run_id), name), as_attachment=True,
+                     download_name=download_name)
+
+
+@bp.route("/maestro/tracker/runs/<run_id>/delete", methods=["POST"])
+@admin_required
+def tracker_run_delete(run_id):
+    if not tracker.delete_run(run_id):
+        abort(404)
+    flash("Run deleted.", "run-ok")
     return redirect(url_for(".tracker_page"))

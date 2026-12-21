@@ -6,19 +6,66 @@
 
 <div class="card">
     <h1>Alternative Tracker</h1>
-    <p class="muted">An alternative tracker for the onboarding process, built by Maestro from the Wave Tracker and the Shipping Sheet.</p>
-    {% if rules_ready %}
-        <p class="upload-ok">The tracker generator is ready.</p>
-    {% elif examples %}
-        <p class="flash-note">Sample received. The tracker generator is being built from it; until then nothing is generated here.</p>
-    {% else %}
-        <p class="flash-note">Not set up yet. Upload a sample below so the generator can be built from it.</p>
-    {% endif %}
+    <p class="muted">Choose the Wave Tracker, the Shipping Sheet and the Credentials Roster, then click Upload and generate.</p>
+    <form method="POST" action="{{ url_for('automations.tracker_run') }}" enctype="multipart/form-data">{{ csrf_field() }}
+        {% for key, label in inputs %}
+        <label for="run-{{ key }}">{{ label }}</label>
+        <input type="file" id="run-{{ key }}" name="{{ key }}" accept="{{ run_accept }}">
+        {% endfor %}
+        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Everyone on the Shipping Sheet with a Kit # gets a row; the serial comes from the Wave Tracker and the logins from the Credentials Roster, matched on CIM.</p>
+        {% for category, message in get_flashed_messages(with_categories=true) %}{% if category.startswith('run') %}<p class="{{ 'upload-ok' if category == 'run-ok' else 'error' }}">{{ message }}</p>{% endif %}{% endfor %}
+        <button type="submit">Upload and generate</button>
+    </form>
 </div>
 
+{% if run %}
 <div class="card">
-    <h2>Upload a sample</h2>
-    <p class="muted">Upload the Wave Tracker and the Shipping Sheet, the Credentials Roster if the tracker uses it, and the finished Alternative Tracker you made from those same files. With all of them, Maestro's result can be checked against yours.</p>
+    <h2>Run {{ run['created_at'].replace('T', ' ') }}</h2>
+    {% if run['status'] == 'generated' %}
+        {% set summary, _, check = run['message'].partition(' Check: ') %}
+        <p class="upload-ok">Alternative Tracker ready. {{ summary }}</p>
+        {% if check %}<p class="flash-note">Check: {{ check }}</p>{% endif %}
+        <div class="maestro-actions">
+            <a class="btn" href="{{ url_for('automations.tracker_run_download', run_id=run['id'], kind='output') }}">Download {{ run['output'] }}</a>
+        </div>
+    {% else %}
+        <p class="error">{{ run['message'] }}</p>
+    {% endif %}
+    <p class="hint">From {% for key, entry in run['inputs'].items() %}<a href="{{ url_for('automations.tracker_run_download', run_id=run['id'], kind=key) }}">{{ entry['filename'] }}</a>{{ ', ' if loop.index == 1 else (' and ' if not loop.last) }}{% endfor %}.</p>
+</div>
+{% endif %}
+
+{% if runs %}
+<div class="card">
+    <h2>Recent runs</h2>
+    <p class="muted hint">The files and the tracker contain personal data and passwords: delete runs you no longer need.</p>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>When</th>{% for key, label in inputs %}<th>{{ label }}</th>{% endfor %}<th>Result</th><th></th></tr></thead>
+        <tbody>
+        {% for r in runs %}
+        <tr>
+            <td><a href="{{ url_for('automations.tracker_page', run=r['id']) }}">{{ r['created_at'][:16].replace('T', ' ') }}</a></td>
+            {% for key, label in inputs %}
+            <td><a href="{{ url_for('automations.tracker_run_download', run_id=r['id'], kind=key) }}">{{ r['inputs'][key]['filename'] }}</a></td>
+            {% endfor %}
+            <td>{% if r['status'] == 'generated' %}<a href="{{ url_for('automations.tracker_run_download', run_id=r['id'], kind='output') }}">{{ r['output'] }}</a>{% else %}<span class="status-pill FAIL">Failed</span>{% endif %}</td>
+            <td class="row-actions">
+                <form method="POST" action="{{ url_for('automations.tracker_run_delete', run_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this run and its files?');">{{ csrf_field() }}
+                    <button type="submit" class="secondary small-btn danger">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Samples</h2>
+    <p class="muted">If a tracker comes out wrong, upload the files and the tracker as it should be, so the rules can be corrected. Upload the Wave Tracker and the Shipping Sheet, the Credentials Roster if the tracker uses it, and the finished Alternative Tracker you made from those same files. With all of them, Maestro's result can be checked against yours.</p>
     <form method="POST" action="{{ url_for('automations.tracker_example_upload') }}" enctype="multipart/form-data">{{ csrf_field() }}
         {% for key, label, hint in roles %}
         <label for="{{ key }}">{{ label }}{% if hint %} <span class="muted">({{ hint }})</span>{% endif %}</label>
@@ -27,7 +74,7 @@
         <label for="notes">Notes <span class="muted">(optional)</span></label>
         <textarea id="notes" name="notes" rows="4" maxlength="{{ notes_max }}" placeholder="Anything done by hand: which rows are left out, how kits are matched to people, the sort order..."></textarea>
         <p class="muted hint">Excel (.xlsx, .xlsm, .xls), .csv, .pdf or .docx, up to 100 MB in total. All the files you choose are kept together as one sample.</p>
-        {% for category, message in get_flashed_messages(with_categories=true) %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endfor %}
+        {% for category, message in get_flashed_messages(with_categories=true) %}{% if not category.startswith('run') %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endif %}{% endfor %}
         <button type="submit">Upload sample</button>
     </form>
 </div>
