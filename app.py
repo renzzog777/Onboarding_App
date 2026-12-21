@@ -4,17 +4,22 @@ Onboarding Test Webapp - Flask entry point.
 
 Flow:
   /               -> advisor enters full name + CIM number
-  /test/mouse     -> mouse test
-  /test/keyboard  -> keyboard test
-  /test/headset   -> headset (speaker + mic) test
-  /test/webcam    -> webcam test
-  /test/network   -> network test (last step -> auto-generates PDF + saves)
-  /result/<id>    -> shows final result + download link
+  /test/mouse/<token>     -> mouse test
+  /test/keyboard/<token>  -> keyboard test
+  /test/headset/<token>   -> headset (speaker + mic) test
+  /test/webcam/<token>    -> webcam test
+  /test/network/<token>   -> network test (last step -> auto-generates PDF + saves)
+  /result/<token>         -> shows final result
+  The token is random (database.new_token), so a session's pages can only be
+  reached through the link the advisor was given.
   /history        -> searchable list of past sessions
 """
 import base64
 import hashlib
+import json
 import os
+import re
+import shutil
 import secrets
 import subprocess
 import uuid
@@ -114,6 +119,35 @@ app.register_blueprint(ping_monitor.bp)
 app.register_blueprint(mac_apps.bp)
 app.register_blueprint(users.bp)
 
+# Advisor test pages need no login, so their uploads are capped.
+SAVE_TEST_MAX_BYTES = 30 * 1024 * 1024   # whole JSON body (base64 inflates ~4/3)
+SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024     # one webcam JPEG
+RECORDING_MAX_BYTES = 20 * 1024 * 1024   # one voice recording (~10+ minutes)
+MIN_FREE_DISK_BYTES = 2 * 1024 ** 3      # stop accepting media below this
+START_LIMIT = (20, 3600)                 # new test sessions per IP per hour
+TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
+
+
+@app.after_request
+def _security_headers(resp):
+    # No other site may frame these pages (clickjacking); the ping monitor's
+    # same-site iframe still works.
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    return resp
+
+
+def safe_next(url, default):
+    """A same-site path to go to after login, or `default`. Browsers drop
+    tabs and newlines inside URLs, so "/\t/evil.com" would become
+    "//evil.com": any control character or space means no."""
+    if (not url or not url.startswith("/") or url.startswith("//") or "\\" in url
+            or any(ord(c) <= 32 or ord(c) == 127 for c in url)):
+        return default
+    return url
+
 
 @app.before_request
 def _check_it_login():
@@ -134,8 +168,16 @@ def admin_required(view):
     return wrapped
 
 
-def _require_session(session_id):
+def _require_session_id(session_id):
+    """IT-only pages (behind admin_required) address sessions by row id."""
     session = db.get_session(session_id)
+    if not session:
+        abort(404, description="Test session not found.")
+    return session
+
+
+def _require_session(token):
+    session = db.get_session_by_token(token) if TOKEN_RE.fullmatch(token or "") else None
     if not session:
         abort(404, description="Test session not found.")
     return session
@@ -165,37 +207,41 @@ def start():
             "tests.html", error="Please select whether this Mac is on Wi-Fi or Ethernet."
         )
     client_ip = request.remote_addr
+    if chatbot.rate_limited(f"start:{client_ip}", *START_LIMIT):
+        return render_template(
+            "tests.html", error="Too many tests were started from this connection. Try again in an hour."
+        ), 429
     session_id = db.create_session(full_name, cim_number, network_type, client_ip)
-    return redirect(url_for("test_mouse", session_id=session_id))
+    return redirect(url_for("test_mouse", token=db.get_session(session_id)["token"]))
 
 
-@app.route("/test/mouse/<int:session_id>")
-def test_mouse(session_id):
-    session = _require_session(session_id)
+@app.route("/test/mouse/<token>")
+def test_mouse(token):
+    session = _require_session(token)
     return render_template("test_mouse.html", test_session=session)
 
 
-@app.route("/test/keyboard/<int:session_id>")
-def test_keyboard(session_id):
-    session = _require_session(session_id)
+@app.route("/test/keyboard/<token>")
+def test_keyboard(token):
+    session = _require_session(token)
     return render_template("test_keyboard.html", test_session=session)
 
 
-@app.route("/test/headset/<int:session_id>")
-def test_headset(session_id):
-    session = _require_session(session_id)
+@app.route("/test/headset/<token>")
+def test_headset(token):
+    session = _require_session(token)
     return render_template("test_headset.html", test_session=session)
 
 
-@app.route("/test/webcam/<int:session_id>")
-def test_webcam(session_id):
-    session = _require_session(session_id)
+@app.route("/test/webcam/<token>")
+def test_webcam(token):
+    session = _require_session(token)
     return render_template("test_webcam.html", test_session=session)
 
 
-@app.route("/test/network/<int:session_id>")
-def test_network(session_id):
-    session = _require_session(session_id)
+@app.route("/test/network/<token>")
+def test_network(token):
+    session = _require_session(token)
     return render_template(
         "test_network.html",
         test_session=session,
@@ -204,16 +250,37 @@ def test_network(session_id):
     )
 
 
+def _decode_media(data_url, mime_prefix, max_bytes, what):
+    """Bytes from a data: URL, or abort(400). Checks the declared type and
+    the size before decoding."""
+    header, sep, encoded = (data_url or "").partition(",")
+    if not sep or not header.startswith(f"data:{mime_prefix}") or ";base64" not in header:
+        abort(400, description=f"The {what} isn't in a supported format.")
+    if len(encoded) * 3 // 4 > max_bytes:
+        abort(413, description=f"The {what} is too large.")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception:
+        abort(400, description=f"The {what} couldn't be read.")
+    return header, raw
+
+
+def _replace_file(old_path, folder):
+    """Remove a session's earlier snapshot/recording when the test is redone,
+    so retries don't pile up files. Only inside `folder`."""
+    if old_path and os.path.dirname(os.path.realpath(old_path)) == os.path.realpath(folder):
+        try:
+            os.remove(old_path)
+        except OSError:
+            pass
+
+
 def _save_snapshot(session_id, data_url):
     """Decode a data:image/jpeg;base64,... string and save it to disk.
-    Returns the file path, or None if data_url is missing/invalid."""
-    if not data_url or "," not in data_url:
-        return None
-    header, encoded = data_url.split(",", 1)
-    try:
-        raw = base64.b64decode(encoded)
-    except Exception:
-        return None
+    Returns the file path; aborts with 400/413 if it isn't a JPEG or is too big."""
+    _, raw = _decode_media(data_url, "image/jpeg", SNAPSHOT_MAX_BYTES, "webcam snapshot")
+    if not raw.startswith(b"\xff\xd8\xff"):
+        abort(400, description="The webcam snapshot isn't a JPEG image.")
     filename = f"snapshot_{session_id}_{uuid.uuid4().hex[:8]}.jpg"
     path = os.path.join(SNAPSHOT_DIR, filename)
     with open(path, "wb") as f:
@@ -224,21 +291,19 @@ def _save_snapshot(session_id, data_url):
 def _save_recording(session_id, full_name, cim_number, data_url):
     """Decode a data:audio/...;base64,... string and save it to disk,
     tagged with the advisor's name and CIM so it's unambiguous in the
-    recordings folder. Returns the file path, or None if invalid."""
-    if not data_url or "," not in data_url:
-        return None
-    header, encoded = data_url.split(",", 1)
-    try:
-        raw = base64.b64decode(encoded)
-    except Exception:
-        return None
-    # Pick an extension from the data URL's mime type (MediaRecorder
-    # commonly produces audio/webm in Chrome, audio/mp4 in Safari).
-    ext = "webm"
-    if "mp4" in header:
+    recordings folder. Returns the file path; aborts with 400/413 if it
+    isn't WebM, MP4 or Ogg audio, or is too big."""
+    header, raw = _decode_media(data_url, "audio/", RECORDING_MAX_BYTES, "voice recording")
+    # MediaRecorder produces audio/webm in Chrome, audio/mp4 in Safari,
+    # audio/ogg in Firefox; check the file really starts like one.
+    if raw.startswith(b"\x1a\x45\xdf\xa3"):
+        ext = "webm"
+    elif raw[4:8] == b"ftyp":
         ext = "m4a"
-    elif "ogg" in header:
+    elif raw.startswith(b"OggS"):
         ext = "ogg"
+    else:
+        abort(400, description="The voice recording isn't a supported audio file.")
     safe_name = secure_filename(f"{full_name}_{cim_number}") or "recording"
     filename = f"recording_{session_id}_{safe_name}_{uuid.uuid4().hex[:6]}.{ext}"
     path = os.path.join(RECORDINGS_DIR, filename)
@@ -247,12 +312,23 @@ def _save_recording(session_id, full_name, cim_number, data_url):
     return path
 
 
-@app.route("/api/save-test/<test_type>/<int:session_id>", methods=["POST"])
-def save_test(test_type, session_id):
+@app.route("/api/save-test/<test_type>/<token>", methods=["POST"])
+def save_test(test_type, token):
     if test_type not in TEST_ORDER:
         abort(400, description="Unknown test type.")
-    session = _require_session(session_id)
-    data = request.get_json(force=True, silent=True) or {}
+    session = _require_session(token)
+    session_id = session["id"]
+    if session["status"] == "completed":
+        # The report is final: its results can't be changed afterwards.
+        abort(409, description="This test session is already finished.")
+    request.max_content_length = SAVE_TEST_MAX_BYTES
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        abort(400, description="Expected a JSON object.")
+    if test_type in ("webcam", "headset") and (data.get("snapshot") or data.get("recording")):
+        if shutil.disk_usage(SNAPSHOT_DIR).free < MIN_FREE_DISK_BYTES:
+            abort(503, description="The server is low on disk space. Please tell IT.")
+    previous = json.loads(session[f"{test_type}_result"] or "{}") if test_type in ("webcam", "headset") else {}
 
     if test_type == "keyboard":
         percent_tested = data.get("percent_tested", 0)
@@ -272,19 +348,17 @@ def save_test(test_type, session_id):
                 description="A webcam snapshot or a written explanation is required.",
             )
         if has_snapshot:
-            snapshot_path = _save_snapshot(session_id, data.pop("snapshot"))
-            if snapshot_path:
-                data["snapshot_path"] = snapshot_path
+            data["snapshot_path"] = _save_snapshot(session_id, data.pop("snapshot"))
+        _replace_file(previous.get("snapshot_path"), SNAPSHOT_DIR)
 
     if test_type == "headset":
         recording_data_url = data.get("recording")
         if not recording_data_url:
             abort(400, description="A voice recording is required.")
-        recording_path = _save_recording(
+        data["recording_path"] = _save_recording(
             session_id, session["full_name"], session["cim_number"], data.pop("recording")
         )
-        if recording_path:
-            data["recording_path"] = recording_path
+        _replace_file(previous.get("recording_path"), RECORDINGS_DIR)
 
     if test_type == "network":
         measured = isinstance(data.get("download_mbps"), (int, float))
@@ -305,7 +379,7 @@ def save_test(test_type, session_id):
     finalized = False
     if idx + 1 < len(TEST_ORDER):
         next_test = TEST_ORDER[idx + 1]
-        next_url = url_for(f"test_{next_test}", session_id=session_id)
+        next_url = url_for(f"test_{next_test}", token=token)
     else:
         # Network was the last test - finalize automatically.
         import json as _json
@@ -330,24 +404,24 @@ def save_test(test_type, session_id):
             client_ip=refreshed["client_ip"],
         )
         db.finalize_session(session_id, overall, pdf_path)
-        next_url = url_for("result", session_id=session_id)
+        next_url = url_for("result", token=token)
         finalized = True
 
     return jsonify({"ok": True, "next_url": next_url, "finalized": finalized})
 
 
-@app.route("/result/<int:session_id>")
-def result(session_id):
-    session = _require_session(session_id)
+@app.route("/result/<token>")
+def result(token):
+    session = _require_session(token)
     if session["status"] != "completed":
-        return redirect(url_for("test_mouse", session_id=session_id))
+        return redirect(url_for("test_mouse", token=token))
     return render_template("result.html", test_session=session)
 
 
 @app.route("/report/<int:session_id>/download")
 @admin_required
 def download_report(session_id):
-    session = _require_session(session_id)
+    session = _require_session_id(session_id)
     if not session["pdf_path"] or not os.path.exists(session["pdf_path"]):
         abort(404, description="Report not found.")
     download_name = f"onboarding_test_{session['cim_number']}_{session_id}.pdf"
@@ -357,7 +431,7 @@ def download_report(session_id):
 @app.route("/recordings/<int:session_id>/download")
 @admin_required
 def download_recording(session_id):
-    session = _require_session(session_id)
+    session = _require_session_id(session_id)
     import json as _json
 
     headset = _json.loads(session["headset_result"] or "{}")
@@ -390,7 +464,7 @@ def history():
 def delete_session(session_id):
     import json as _json
 
-    session = _require_session(session_id)
+    session = _require_session_id(session_id)
 
     # Remove every file this session generated - PDF report, webcam
     # snapshot, and voice recording - before deleting the DB row, so
@@ -443,10 +517,8 @@ def admin_login():
     the first account can be created."""
     error = None
     setup = users.count_users() == 0
-    next_url = request.values.get("next") or ""
     # Only same-site paths, so the login can't bounce people elsewhere.
-    if not next_url.startswith("/") or next_url.startswith("//") or "\\" in next_url:
-        next_url = url_for("it_workspace")
+    next_url = safe_next(request.values.get("next"), url_for("it_workspace"))
     if request.method == "POST":
         password = request.form.get("password", "")
         if setup:
@@ -793,10 +865,8 @@ kb_worker.startup()
 
 
 if __name__ == "__main__":
-    # This block is only for local development (running `python app.py`
-    # directly on your workstation). In the Ubuntu VM / Hostinger
-    # deployment, Gunicorn serves this app and Nginx terminates TLS in
-    # front of it - see deploy/README.md. ssl_context="adhoc" here just
-    # lets you test camera/mic access locally over HTTPS without the
-    # full stack running.
-    app.run(host="0.0.0.0", port=5000, debug=True, ssl_context="adhoc")
+    # Local development only (`python app.py` on your own computer); the
+    # server runs Gunicorn. Browsers allow camera and microphone on
+    # http://localhost, so no certificate is needed. Never expose the
+    # debugger beyond this machine: it can run any code.
+    app.run(host="127.0.0.1", port=5000, debug=True)

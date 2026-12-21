@@ -25,6 +25,11 @@ async function saveTestResult(testType, sessionId, payload) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
     });
+    if (res.status === 409) {
+        // Already finished (e.g. reached again with Back): show the result.
+        window.location.href = `/result/${sessionId}`;
+        return new Promise(() => {});
+    }
     if (!res.ok) {
         throw new Error(`Failed to save ${testType} result (HTTP ${res.status})`);
     }

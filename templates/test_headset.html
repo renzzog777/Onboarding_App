@@ -48,7 +48,7 @@
     <button id="continueBtn">Continue to Webcam Test</button>
 </div>
 <script>
-    window.SESSION_ID = {{ test_session['id'] }};
+    window.SESSION_ID = {{ test_session['token']|tojson }};
     window.NEXT_TEST = "webcam";
 </script>
 <script src="{{ url_for('static', filename='js/headset_test.js') }}"></script>

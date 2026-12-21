@@ -55,7 +55,7 @@
     <button id="finishBtn">Finish Test &amp; Generate Report</button>
 </div>
 <script>
-    window.SESSION_ID = {{ test_session['id'] }};
+    window.SESSION_ID = {{ test_session['token']|tojson }};
     window.NETWORK_THRESHOLDS = {{ thresholds | tojson }};
 </script>
 <script src="{{ url_for('static', filename='js/network_test.js') }}"></script>

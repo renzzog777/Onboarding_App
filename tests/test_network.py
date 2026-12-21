@@ -28,14 +28,18 @@ def client(monkeypatch):
     return app_module.app.test_client()
 
 
+WEBM = "data:audio/webm;base64," + __import__("base64").b64encode(b"\x1a\x45\xdf\xa3" + b"\0" * 32).decode()
+
+
 def _new_session():
-    return db.create_session("Test Person", "123", "Wi-Fi", "1.2.3.4")
+    """The session's token, which addresses its pages."""
+    return db.get_session(db.create_session("Test Person", "123", "Wi-Fi", "1.2.3.4"))["token"]
 
 
 def _complete_device_tests(c, sid):
     c.post(f"/api/save-test/mouse/{sid}", json={"buttons": {"left": True, "right": True}})
     c.post(f"/api/save-test/keyboard/{sid}", json={"percent_tested": 100})
-    r = c.post(f"/api/save-test/headset/{sid}", json={"recording": "data:audio/webm;base64,AAAA"})
+    r = c.post(f"/api/save-test/headset/{sid}", json={"recording": WEBM})
     assert r.status_code == 200
     r = c.post(f"/api/save-test/webcam/{sid}", json={"capture_skipped_reason": "privacy"})
     assert r.status_code == 200
@@ -72,7 +76,7 @@ def test_network_finalizes_and_server_overrides_lookup(client):
     )
     assert r.status_code == 200
     assert r.get_json()["finalized"] is True
-    s = db.get_session(sid)
+    s = db.get_session_by_token(sid)
     net = json.loads(s["network_result"])
     assert net["isp_lookup"]["kind"] == "cellular"  # forged value replaced
     assert s["status"] == "completed" and os.path.exists(s["pdf_path"])

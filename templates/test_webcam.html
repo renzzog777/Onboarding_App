@@ -37,7 +37,7 @@
     <button id="finishBtn">Save &amp; Continue</button>
 </div>
 <script>
-    window.SESSION_ID = {{ test_session['id'] }};
+    window.SESSION_ID = {{ test_session['token']|tojson }};
 </script>
 <script src="{{ url_for('static', filename='js/webcam_test.js') }}"></script>
 {% endblock %}
