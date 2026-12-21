@@ -194,6 +194,8 @@ def tracker_page():
         examples=tracker.list_examples(),
         accept=",".join("." + e for e in sorted(tracker.EXAMPLE_EXTENSIONS)),
         rules_ready=tracker.RULES_READY,
+        roles=tracker.ROLES,
+        role_labels=tracker.ROLE_LABELS,
         notes_max=tracker.NOTES_MAX,
     )
 
@@ -202,22 +204,26 @@ def tracker_page():
 @admin_required
 def tracker_example_upload():
     try:
-        example = tracker.save_example(request.files.get("example"), request.form.get("notes", ""))
+        example = tracker.save_example(
+            {key: request.files.get(key) for key, _, _ in tracker.ROLES},
+            request.form.get("notes", ""))
     except tracker.ExampleError as e:
         flash(str(e))
     else:
-        flash(f"Example uploaded: {example['filename']}.", "ok")
+        names = ", ".join(tracker.ROLE_LABELS[k] for k in example["files"])
+        flash(f"Sample uploaded: {names}.", "ok")
     return redirect(url_for(".tracker_page"))
 
 
-@bp.route("/maestro/tracker/examples/<example_id>/download")
+@bp.route("/maestro/tracker/examples/<example_id>/<role>/download")
 @admin_required
-def tracker_example_download(example_id):
+def tracker_example_download(example_id, role):
     example = tracker.load_example(example_id)
-    if not example:
+    if not example or role not in example["files"]:
         abort(404)
-    return send_file(os.path.join(tracker.example_dir(example_id), example["stored"]),
-                     as_attachment=True, download_name=example["filename"])
+    entry = example["files"][role]
+    return send_file(os.path.join(tracker.example_dir(example_id), entry["stored"]),
+                     as_attachment=True, download_name=entry["filename"])
 
 
 @bp.route("/maestro/tracker/examples/<example_id>/delete", methods=["POST"])
@@ -225,5 +231,5 @@ def tracker_example_download(example_id):
 def tracker_example_delete(example_id):
     if not tracker.delete_example(example_id):
         abort(404)
-    flash("Example deleted.", "ok")
+    flash("Sample deleted.", "ok")
     return redirect(url_for(".tracker_page"))

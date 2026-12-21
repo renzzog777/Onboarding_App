@@ -1,11 +1,13 @@
 """
 Maestro > Alternative Tracker: a second output of Maestro, an alternative
-tracker for the onboarding process.
+tracker for the onboarding process, built from the Wave Tracker and the
+Shipping Sheet (and possibly the Credentials Roster).
 
-Its rules are not written yet: the admin uploads one or more example
-trackers (with a note on what they show), which are kept under
-data/automations/maestro_tracker/examples/<example id>/ so the generator can
-be built from them. Examples hold personal data, so each can be deleted.
+Its rules are not written yet: the admin uploads sample sets (the source
+files, plus the finished Alternative Tracker made from them) so the
+generator can be built and checked against them. Each set is kept under
+data/automations/maestro_tracker/examples/<set id>/. They hold personal data,
+so each set can be deleted.
 """
 import json
 import os
@@ -19,11 +21,19 @@ EXAMPLES_DIR = os.environ.get(
     "MAESTRO_TRACKER_EXAMPLES_DIR",
     os.path.join(BASE_DIR, "data", "automations", "maestro_tracker", "examples"),
 )
+# (key, label, hint) of each file of a sample set, in form order.
+ROLES = (
+    ("wave", "Wave Tracker", ""),
+    ("shipping", "Shipping Sheet", ""),
+    ("credentials", "Credentials Roster", "if the tracker needs it"),
+    ("tracker", "Alternative Tracker", "the finished file made from the files above"),
+)
+ROLE_LABELS = {key: label for key, label, _ in ROLES}
 EXAMPLE_EXTENSIONS = {"xlsx", "xlsm", "xls", "csv", "pdf", "docx"}
 EXAMPLE_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 NOTES_MAX = 4000
 
-# Turned on once the tracker generator is built from the examples.
+# Turned on once the tracker generator is built from the samples.
 RULES_READY = False
 
 
@@ -47,7 +57,11 @@ def load_example(example_id):
     if not path:
         return None
     with open(os.path.join(path, "example.json")) as f:
-        return json.load(f)
+        example = json.load(f)
+    if "files" not in example:  # first version: a single file, the finished tracker
+        example["files"] = {"tracker": {"filename": example.pop("filename"),
+                                        "stored": example.pop("stored")}}
+    return example
 
 
 def list_examples():
@@ -57,13 +71,15 @@ def list_examples():
     return [e for e in found if e]
 
 
-def save_example(upload, notes=""):
-    """Store an uploaded example (a werkzeug FileStorage) and its notes."""
-    if not upload or not upload.filename:
-        raise ExampleError("Choose the example file to upload.")
-    ext = _ext(upload.filename)
-    if ext not in EXAMPLE_EXTENSIONS:
-        raise ExampleError("Use an Excel (.xlsx, .xlsm, .xls), .csv, .pdf or .docx file. Nothing was uploaded.")
+def save_example(uploads, notes=""):
+    """Store a sample set. uploads: {role key: werkzeug FileStorage or None}."""
+    picked = {k: f for k, f in uploads.items() if k in ROLE_LABELS and f and f.filename}
+    if not picked:
+        raise ExampleError("Choose at least one file to upload.")
+    for key, f in picked.items():
+        if _ext(f.filename) not in EXAMPLE_EXTENSIONS:
+            raise ExampleError(f"{ROLE_LABELS[key]}: use an Excel (.xlsx, .xlsm, .xls), .csv, "
+                               ".pdf or .docx file. Nothing was uploaded.")
     notes = (notes or "").strip()
     if len(notes) > NOTES_MAX:
         raise ExampleError(f"Keep the notes under {NOTES_MAX} characters. Nothing was uploaded.")
@@ -71,14 +87,16 @@ def save_example(upload, notes=""):
     example_id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
     path = os.path.join(EXAMPLES_DIR, example_id)
     os.makedirs(path)
-    stored = f"example.{ext}"
-    upload.save(os.path.join(path, stored))
+    files = {}
+    for key, _, _ in ROLES:
+        if key in picked:
+            stored = f"{key}.{_ext(picked[key].filename)}"
+            picked[key].save(os.path.join(path, stored))
+            files[key] = {"filename": os.path.basename(picked[key].filename), "stored": stored}
     example = {
         "id": example_id,
         "uploaded_at": datetime.now().isoformat(timespec="seconds"),
-        "filename": os.path.basename(upload.filename),
-        "stored": stored,
-        "size": os.path.getsize(os.path.join(path, stored)),
+        "files": files,
         "notes": notes,
     }
     with open(os.path.join(path, "example.json"), "w") as f:
