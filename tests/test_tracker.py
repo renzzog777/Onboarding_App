@@ -102,9 +102,10 @@ def test_build_tracker(tmp_path):
     out = tmp_path / "out.xlsx"
     summary = tracker.build_tracker(_write(tmp_path, "w.csv", WAVE), _write(tmp_path, "s.csv", SHIPPING),
                                     _write(tmp_path, "c.csv", CREDS), str(out))
-    assert summary.startswith("4 people. 1 Wave Tracker kit not assigned")
+    assert summary.startswith("5 people. 1 Wave Tracker kit not assigned")
+    assert "1 without a Kit # on the Shipping Sheet (CIM 10000009): kit columns left blank" in summary
     assert "1 kit not found in the Wave Tracker (CIM 10000004)" in summary
-    assert "1 not in the Credentials Roster (CIM 10000004)" in summary
+    assert "2 not in the Credentials Roster (CIM 10000009, 10000004)" in summary
     ws = openpyxl.load_workbook(out).active
     assert ws.title == "Alternative Tracker"
     rows = [[c.value for c in r] for r in ws.iter_rows()]
@@ -113,10 +114,11 @@ def test_build_tracker(tmp_path):
         ["4665 | SNA1", "SNA1", "4665", 10000001, "Ann Bell", "ann@example.com", "ann.bell", "pw-a1", "ann.bell@ac.example.com", "o-a1", "Pending"],
         ["7001 | SNC3", "SNC3", "7001", 10000002, "Cy Moe", "cy@example.com", "cy.moe", "pw-c1", "cy.moe@ac.example.com", "o-c1", "Pending"],
         [None, None, "9999", 10000004, "Lost Kit", "lost@example.com", None, None, None, None, "Pending"],
+        [None, None, None, 10000009, "No Kit", "nokit@example.com", None, None, None, None, "Pending"],
         ["4694 | SNB2", "SNB2", "4694", 10000003, "Zed Young", "zed@example.com", "zed.young", "pw-z1", "zed.young@ac.example.com", "o-z1", "Pending"],
     ]
     [dv] = ws.data_validations.dataValidation
-    assert dv.formula1 == '"Pending,Done"' and str(dv.sqref) == "K2:K5"
+    assert dv.formula1 == '"Pending,Done"' and str(dv.sqref) == "K2:K6"
     assert ws["B1"].font.b and ws["B1"].fill.fgColor.rgb == "FFB7B7B7"
     assert not ws["A1"].font.b and ws["A1"].fill.fgColor.rgb == "FFB7B7B7"
     assert {(c.font.name, c.font.sz) for r in ws.iter_rows() for c in r} == {("Arial", 10)}
@@ -144,8 +146,8 @@ def test_build_tracker_errors(tmp_path):
     w, c = _write(tmp_path, "w.csv", WAVE), _write(tmp_path, "c.csv", CREDS)
     with pytest.raises(tracker.TrackerError, match="Shipping Sheet: couldn't find"):
         tracker.build_tracker(w, _write(tmp_path, "s.csv", [["CIM", "Name"], ["1", "A"]]), c, str(tmp_path / "o.xlsx"))
-    with pytest.raises(tracker.TrackerError, match="no one has both"):
-        tracker.build_tracker(w, _write(tmp_path, "s2.csv", [["CIM", "Kit #"], ["1", ""]]), c, str(tmp_path / "o.xlsx"))
+    with pytest.raises(tracker.TrackerError, match="no one with a CIM"):
+        tracker.build_tracker(w, _write(tmp_path, "s2.csv", [["CIM", "Kit #", "Name"], ["", "", "Nobody"]]), c, str(tmp_path / "o.xlsx"))
     with pytest.raises(tracker.TrackerError, match="Wave Tracker"):
         tracker.build_tracker(c, _write(tmp_path, "s3.csv", SHIPPING), c, str(tmp_path / "o.xlsx"))
 
@@ -155,7 +157,7 @@ def test_run_page_generate_download_delete(admin):
         "wave": (csv_file(WAVE), "Wave.csv"), "shipping": (csv_file(SHIPPING), "Ship.csv"),
         "credentials": (csv_file(CREDS), "Creds.csv")}, content_type="multipart/form-data", follow_redirects=True)
     page = r.data.decode()
-    assert "Alternative Tracker ready. 4 people." in page and "Check:" in page
+    assert "Alternative Tracker ready. 5 people." in page and "Check:" in page
     [run] = tracker.list_runs()
     r = admin.get(f"/automations/tracker/runs/{run['id']}/output")
     assert r.status_code == 200 and run["output"] in r.headers["Content-Disposition"]

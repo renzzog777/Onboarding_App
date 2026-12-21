@@ -11,7 +11,7 @@
         <label for="run-{{ key }}">{{ label }}</label>
         <input type="file" id="run-{{ key }}" name="{{ key }}" accept="{{ run_accept }}">
         {% endfor %}
-        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Everyone on the Shipping Sheet with a Kit # gets a row; the serial comes from the Wave Tracker and the logins from the Credentials Roster, matched on CIM.</p>
+        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Everyone on the Shipping Sheet gets a row, with or without a Kit #; the serial comes from the Wave Tracker and the logins from the Credentials Roster, matched on CIM.</p>
         {% for category, message in get_flashed_messages(with_categories=true) %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endfor %}
         <button type="submit">Upload and generate</button>
     </form>
