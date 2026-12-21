@@ -109,7 +109,6 @@ def chat():
         docs=docs,
         downloads=[d for d in docs if not chatbot.is_markdown_file(d)],  # Markdown is never offered here
         indexed={i for i, d in kb.items() if d["status"] == kb_store.INDEXED},
-        assistant_enabled=chatbot.enabled(),
         assistant_ready=chatbot.ready(COL),
     )
 

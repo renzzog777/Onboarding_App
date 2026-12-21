@@ -43,7 +43,7 @@ PRINTER_PDF = make_pdf([
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    for k in ("GEMINI_API_KEY", "LLM_PROVIDER", "EMBED_MODEL"):
+    for k in ("EMBED_MODEL",):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(llm, "embed", fake_embed)
     if os.path.exists(chatbot.RATE_DB):
@@ -112,7 +112,6 @@ def test_pages_need_the_it_login(client, url):
 
 
 def test_chat_endpoint_needs_the_it_login(client, monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
     r = client.post("/it/chat/ask", json={"question": "vpn"})
     assert r.status_code == 401 and "Log in" in r.get_json()["error"]
 
@@ -195,7 +194,6 @@ def seed_both():
 
 
 def test_it_bot_answers_from_it_documents_only(it, monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
     fake = FakeChat()
     monkeypatch.setattr(llm, "chat", fake)
     seed_both()
@@ -222,7 +220,6 @@ def test_it_bot_answers_from_it_documents_only(it, monkeypatch):
 
 
 def test_advisor_bot_never_sees_it_documents(it, client, monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
     fake = FakeChat()
     monkeypatch.setattr(llm, "chat", fake)
     seed_both()
@@ -240,7 +237,6 @@ def test_advisor_bot_never_sees_it_documents(it, client, monkeypatch):
 
 
 def test_chat_page_states(it, monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
     assert "No documents yet" in it.get("/it/chat").data.decode()
     upload(it, ("VPN.md", VPN_MD.encode()))
     page = it.get("/it/chat").data.decode()
@@ -251,7 +247,6 @@ def test_chat_page_states(it, monkeypatch):
 
 
 def test_markdown_files_are_never_offered_in_the_chats(it, monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
     monkeypatch.setattr(llm, "chat", FakeChat())
     upload(it, ("Printer_Issues.pdf", PRINTER_PDF), ("VPN_Error_809.md", VPN_MD.encode()))
     worker.run_pending(log=lambda m: None)

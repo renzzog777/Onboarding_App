@@ -196,3 +196,4 @@ venv/bin/python -m kb reindex-all --force         # re-convert everything; rebui
 - After switching to Ollama for good: delete the old Gemini File Search store
   (`fileSearchStores/onboardingtutorials-…`) in Google AI Studio, remove
   `GEMINI_API_KEY`, and optionally the Gemini code path and `google-genai`.
+  **Done 2026-12-21:** store deleted, Gemini code, `google-genai` and `LLM_PROVIDER` removed.

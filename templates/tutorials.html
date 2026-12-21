@@ -24,7 +24,6 @@
     {% endif %}
 </div>
 
-{% if assistant_enabled %}
 <div class="card assistant" id="assistant">
     <h2>Ask the assistant</h2>
     <p class="muted">Answers come only from the PDF guides above, with links to the guide and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
@@ -42,5 +41,4 @@
     {% endif %}
 </div>
 <script src="{{ url_for('static', filename='js/tutorials_assistant.js') }}"></script>
-{% endif %}
 {% endblock %}

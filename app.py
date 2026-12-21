@@ -421,7 +421,6 @@ def tutorials():
     return render_template(
         "tutorials.html",
         pdfs=pdfs,
-        assistant_enabled=chatbot.enabled(),
         assistant_ready=chatbot.ready(),
     )
 

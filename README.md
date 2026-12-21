@@ -169,9 +169,8 @@ An **Ask the assistant** panel on the Tutorials page answers advisors'
 questions using **only** the uploaded PDF guides, citing the guide and
 section each answer used with a link to download the PDF. Everything runs
 on this server: retrieval uses the local knowledge base (see above) and
-answers come from a local model on Ollama (`LLM_PROVIDER=ollama`, default
-model `qwen3.5:2b`), or from Gemini (`LLM_PROVIDER=gemini`) using the same
-local excerpts. Originally adapted from the
+answers come from a local model on Ollama (default `qwen3.5:2b`).
+Originally adapted from the
 [Chatbot_onboarding](https://github.com/juandpg1205/Chatbot_onboarding)
 proof of concept.
 
@@ -185,10 +184,7 @@ proof of concept.
   answers as plain text; English only; caps usage (500 characters per
   question, 10 questions per minute per visitor, 600 output tokens, 2
   answers at a time - a third visitor is asked to retry).
-- **Shown** when `LLM_PROVIDER=ollama`, or with `LLM_PROVIDER=gemini` and
-  `GEMINI_API_KEY` set.
-- **Privacy:** with Ollama, questions and guides never leave the server.
-  With Gemini, the question and the matching excerpts are sent to Google.
+- **Privacy:** questions and guides never leave the server.
 
 ### Appearance
 A dark, minimalist theme pairing **Fraunces** (serif, for headings) with
@@ -203,7 +199,7 @@ accent color is used throughout rather than a generic bright accent.
 - **Database:** SQLite (no separate database server)
 - **PDF generation:** ReportLab
 - **PDF thumbnails:** `pdftoppm` (poppler-utils)
-- **Tutorials assistant:** local RAG - Ollama (`openai` client) or Gemini (`google-genai`), SQLite + `sqlite-vec`, `pymupdf4llm`
+- **Tutorials assistant:** local RAG - Ollama (`openai` client), SQLite + `sqlite-vec`, `pymupdf4llm`
 - **Frontend:** Server-rendered Jinja2 templates, vanilla JavaScript (no
   framework, no build step), native browser APIs (`getUserMedia`,
   `MediaRecorder`, Web Audio API, Canvas)
@@ -219,7 +215,7 @@ database.py              SQLite persistence (sessions + tutorial resources)
 pdf_report.py            Builds the PDF report and computes pass/fail
 network_lookup.py        Public-IP owner lookup for the network test (cellular/VPN flags)
 chatbot.py               Tutorials assistant: retrieval, prompt, streamed answers
-ai/llm.py                LLM client: chat() + embed(), Ollama or Gemini via LLM_PROVIDER
+ai/llm.py                LLM client: chat() + embed() on the local Ollama
 kb/                      Local knowledge base: PDF -> Markdown -> chunks -> vectors (data/kb.db)
 templates/               Jinja2 HTML pages
 static/css, static/js    Styling and per-test device logic
@@ -251,9 +247,6 @@ hosting it — see below.
 | Variable | Required | Description |
 |---|---|---|
 | `ADMIN_PASSWORD` | Yes | First-time setup only: opens the IT Workspace while no IT user account exists, to create the first one. Without it, the app falls back to an insecure default (`changeme`) and logs a warning — never leave this unset in production. |
-| `GEMINI_API_KEY` | No | Google AI Studio API key (https://aistudio.google.com → Get API key) for the Tutorials assistant. Leave unset to hide the assistant. |
-| `GEMINI_MODEL` | No | Primary Gemini model (default `gemini-3.5-flash`); fallbacks are listed in `chatbot.py`. Change it if Google renames or retires the model. |
-| `LLM_PROVIDER` | No | `gemini` (default) or `ollama`: which chat model `ai/llm.py` uses. Embeddings always come from Ollama. |
 | `LLM_BASE_URL` | No | Ollama's OpenAI-compatible endpoint (default `http://127.0.0.1:11434/v1`). |
 | `LLM_MODEL` | No | Ollama chat model (default `qwen3.5:2b`). |
 | `EMBED_MODEL` | No | Ollama embedding model (default `qwen3-embedding:0.6b`). Changing it requires re-indexing. |
