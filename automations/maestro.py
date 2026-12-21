@@ -6,7 +6,12 @@ the admin's rules of 2026-12-01):
 - Everyone on the Training Roster is included (any Status), except people
   marked in red: a red fill or red font on their Trainer, CIM, First Name or
   Last Name cell (a whole red row counts too). Other cells, such as notes,
-  don't count. Red needs an Excel file (.xlsx/.xlsm); a .csv has no colours.
+  don't count. Colours need an Excel file (.xlsx/.xlsm); a .csv has none.
+- The same cells' other colours (admin's rules, 2026-12-21) raise alerts on
+  the run page, people still included: blue = rewave and green = rehire
+  (check whether their Maestro account already exists), yellow = under 21
+  (send equipment without a signature requirement). Any other colour is
+  listed for checking.
 - People only on the Credentials Roster are left out. The two rosters may be
   in any order: people are matched on CIM.
 - Dashes in first and last names become spaces ("Mary-Jane" -> "Mary Jane").
@@ -152,43 +157,75 @@ def _rgb(color, theme):
     return None
 
 
-def is_red(hex6):
-    """Red-ish hue, from dark red to the light red Excel highlight (FFC7CE);
-    not orange, not grey."""
+COLOURS = ("red", "blue", "yellow", "green")
+
+
+def colour_of(hex6):
+    """'red', 'yellow', 'green', 'blue', 'other' (orange, purple...) or None
+    (no colour: white, black, greys). Light and dark shades count, from the
+    Excel and Google Sheets palettes (e.g. light red 3 F4CCCC, light yellow
+    3 FFF2CC, light green 3 D9EAD3, light blue 3 CFE2F3)."""
     if not hex6 or len(hex6) != 6:
-        return False
+        return None
     try:
         r, g, b = (int(hex6[i:i + 2], 16) / 255 for i in (0, 2, 4))
     except ValueError:
-        return False
+        return None
     h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    if s < 0.08 or v < 0.3:
+        return None
     hue = h * 360
-    return (hue <= 15 or hue >= 340) and s >= 0.2 and v >= 0.3
+    if hue <= 15 or hue >= 340:
+        return "red"
+    if 40 <= hue < 70:   # Google's yellows all sit at 45 (as does Excel's "Orange" FFC000)
+        return "yellow"
+    if 70 <= hue < 170:
+        return "green"
+    if 170 <= hue < 260:
+        return "blue"
+    return "other"
 
 
-def _red_rows(path, records):
-    """Excel row numbers whose Trainer/CIM/name cells are filled or written in red."""
+def is_red(hex6):
+    return colour_of(hex6) == "red"
+
+
+def _row_colours(path, records):
+    """{Excel row number: set of colours} from the fill or font colour of the
+    Trainer/CIM/name cells (a whole coloured row counts too)."""
     if os.path.splitext(path)[1].lower() not in (".xlsx", ".xlsm") or not records:
-        return set()
+        return {}
     wb = openpyxl.load_workbook(path)
     theme = _theme_colors(wb)
-    red = set()
+    found = {}
     for rec in records:
         ws = wb[rec["_sheet"]]
+        colours = set()
         for c in rec["_cols"].values():
             cell = ws.cell(rec["_row"], c + 1)
             fill = cell.fill
             if fill is not None and fill.fill_type and fill.fill_type != "none":
                 # solid fills use fgColor; pattern fills may use either
-                if is_red(_rgb(fill.fgColor, theme)) or (
-                        fill.fill_type != "solid" and is_red(_rgb(fill.bgColor, theme))):
-                    red.add(rec["_row"])
-                    break
-            if cell.font is not None and is_red(_rgb(cell.font.color, theme)):
-                red.add(rec["_row"])
-                break
+                colours.add(colour_of(_rgb(fill.fgColor, theme)))
+                if fill.fill_type != "solid":
+                    colours.add(colour_of(_rgb(fill.bgColor, theme)))
+            if cell.font is not None:
+                colours.add(colour_of(_rgb(cell.font.color, theme)))
+        colours.discard(None)
+        if colours:
+            found[rec["_row"]] = colours
     wb.close()
-    return red
+    return found
+
+
+# What each colour means on the Training Roster (admin's rules, 2026-12-21).
+ALERTS = (
+    ("red", "Marked in red", "Removed from the Onboarding file."),
+    ("blue", "Rewaves (blue)", "Check whether their Maestro account already exists."),
+    ("green", "Rehires (green)", "Check whether their Maestro account already exists."),
+    ("yellow", "Under 21 (yellow)", "Send their equipment without a signature requirement."),
+    ("other", "Other colours", "Not red, blue, yellow or green, so nothing was done: check what these marks mean."),
+)
 
 
 def _sheet_title(trainer, suffix, used):
@@ -216,15 +253,16 @@ def _write_sheet(ws, headers, widths, rows, freeze=True):
         ws.freeze_panes = "A2"
 
 
-def build_onboarding(training_path, credentials_path, output_path):
-    """Write the Onboarding file to output_path; return a one-line summary."""
+def build_onboarding(training_path, credentials_path, output_path, alerts=None):
+    """Write the Onboarding file to output_path; return a one-line summary.
+    If alerts is a list, the colour alerts are appended to it (see ALERTS)."""
     training = _table(training_path, TRAINING_COLUMNS, "Training Roster")
     credentials = _table(credentials_path, CREDENTIAL_COLUMNS, "Credentials Roster")
     if not training:
         raise MaestroError("Training Roster: no people found under the header row.")
 
-    red_rows = _red_rows(training_path, training)
-    removed_red = []
+    colours = _row_colours(training_path, training)
+    marked = {key: [] for key, _, _ in ALERTS}
 
     emails = {}
     for c in credentials:
@@ -236,8 +274,12 @@ def build_onboarding(training_path, credentials_path, output_path):
     no_cim, dupes, no_email, no_trainer = 0, [], [], []
     for t in training:
         cim = _cim(t["cim"])
-        if t["_row"] in red_rows:
-            removed_red.append(cim if cim != "" else f"row {t['_row']}")
+        row_colours = colours.get(t["_row"], set())
+        person = {"cim": cim if cim != "" else f"row {t['_row']}",
+                  "name": " ".join(x for x in (_name(t["first"]), _name(t["last"])) if x),
+                  "trainer": _clean(t["trainer"])}
+        if "red" in row_colours:
+            marked["red"].append(person)
             continue
         if cim == "":
             no_cim += 1
@@ -246,6 +288,9 @@ def build_onboarding(training_path, credentials_path, output_path):
             dupes.append(cim)
             continue
         seen.add(cim)
+        for key in ("blue", "green", "yellow", "other"):
+            if key in row_colours:
+                marked[key].append(person)
         trainer = _clean(t["trainer"])
         if not trainer:
             no_trainer.append(cim)
@@ -254,6 +299,17 @@ def build_onboarding(training_path, credentials_path, output_path):
         if not email:
             no_email.append(cim)
         people.append((trainer, cim, _name(t["first"]), _name(t["last"]), email))
+
+    if alerts is not None:
+        if os.path.splitext(training_path)[1].lower() not in (".xlsx", ".xlsm"):
+            alerts.append({"kind": "nocolour", "title": "Colours not checked",
+                           "action": "The Training Roster is not an Excel (.xlsx/.xlsm) file, so its red, blue, "
+                                     "yellow and green marks can't be read: nobody was removed and there are no "
+                                     "rewave, rehire or under-21 alerts. Upload it as .xlsx to check them.",
+                           "people": []})
+        for key, title, action in ALERTS:
+            if marked[key]:
+                alerts.append({"kind": key, "title": title, "action": action, "people": marked[key]})
 
     people.sort(key=lambda p: (p[0].lower(), (0, p[1]) if isinstance(p[1], int) else (1, str(p[1]))))
 
@@ -291,6 +347,7 @@ def build_onboarding(training_path, credentials_path, output_path):
         notes.append(f"{no_cim} Training Roster row{'s' if no_cim > 1 else ''} without a CIM skipped")
     summary = (f"{len(people)} people, {len(groups)} trainer{'s' if len(groups) != 1 else ''}, "
                f"{sheets} trainer sheet{'s' if sheets != 1 else ''}.")
+    removed_red = [p["cim"] for p in marked["red"]]
     if removed_red:
         summary += f" Left out {len(removed_red)} marked in red (CIM {few(removed_red)})."
     if notes:

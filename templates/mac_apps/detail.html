@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "mac_apps/_macros.html" import pill, app_fields %}
+{% from "mac_apps/_macros.html" import pill, app_fields, app_icon %}
 {% block title %}{{ app.name }} - Apps Version Control{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / {{ app.name }}</p>
 {% set deployed = versions|selectattr('status', 'equalto', 'Deployed')|first %}
 <div class="card-title-row">
-    <h1>{{ app.name }}</h1>
+    <h1 class="app-title">{{ app_icon(app, 'lg') }}<span>{{ app.name }}</span></h1>
     <a class="btn secondary" href="{{ url_for('mac_apps.timeline', app_id=app.id) }}">View timeline</a>
 </div>
 <p class="muted">
@@ -78,7 +78,7 @@
                     </details>
                     &middot;
                     <form method="POST" action="{{ url_for('mac_apps.delete_version', app_id=app.id, version_id=v.id) }}" class="inline-form" onsubmit="return confirm('Delete version {{ v.version }}? The activity log keeps a record of it.');">{{ csrf_field() }}
-                        <button type="submit" class="secondary small-btn">Delete</button>
+                        <button type="submit" class="secondary small-btn danger">Delete</button>
                     </form>
                 </td>
             </tr>
@@ -120,14 +120,35 @@
     {% endif %}
 </div>
 
+<details class="card add-card" id="app-icon" {{ 'open' if open_form == 'icon' }}>
+    <summary><h2>App icon</h2></summary>
+    <div class="icon-editor">
+        {{ app_icon(app, 'xl') }}
+        <div>
+            <form method="POST" action="{{ url_for('mac_apps.upload_icon', app_id=app.id) }}" enctype="multipart/form-data">{{ csrf_field() }}
+                <label>{{ 'Replace the icon' if app.icon_at else 'Upload an icon' }} <span class="muted">(optional)</span>
+                    <input type="file" name="icon" accept="{{ icon_accept }}" required>
+                </label>
+                <p class="muted hint">PNG, JPEG, GIF, WebP, BMP, TIFF, ICO or a macOS .icns file, up to 5 MB. Every icon is resized to {{ icon_size }}×{{ icon_size }} pixels with empty transparent edges trimmed, so all apps' icons come out the same size. A transparent PNG or the app's .icns looks best.</p>
+                <button type="submit">{{ 'Replace icon' if app.icon_at else 'Upload icon' }}</button>
+            </form>
+            {% if app.icon_at %}
+            <form method="POST" action="{{ url_for('mac_apps.delete_icon', app_id=app.id) }}" onsubmit="return confirm('Remove the icon of {{ app.name|e }}?');">{{ csrf_field() }}
+                <button type="submit" class="btn secondary danger">Remove icon</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</details>
+
 <details class="card add-card" {{ 'open' if open_form == 'app' }}>
     <summary><h2>Edit app details</h2></summary>
     <form method="POST" action="{{ url_for('mac_apps.edit', app_id=app.id) }}">{{ csrf_field() }}
-        {{ app_fields(deployments, request.form if open_form == 'app' else dict(app)) }}
+        {{ app_fields(deployments, request.form if open_form == 'app' else dict(app), categories) }}
         <button type="submit">Save</button>
     </form>
     <form method="POST" action="{{ url_for('mac_apps.delete', app_id=app.id) }}" onsubmit="return confirm('Delete {{ app.name|e }} and all its versions? The activity log keeps a record.');">{{ csrf_field() }}
-        <button type="submit" class="secondary">Delete app</button>
+        <button type="submit" class="secondary danger">Delete app</button>
     </form>
 </details>
 

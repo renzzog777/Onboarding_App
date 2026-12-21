@@ -167,6 +167,11 @@ def init_db():
         conn.execute("ALTER TABLE mac_app_versions ADD COLUMN retired_date TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:
         pass
+    # Apps Version Control: when the app's icon was last uploaded ('' = no icon); also busts browser caches.
+    try:
+        conn.execute("ALTER TABLE mac_apps ADD COLUMN icon_at TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
     # Apps Version Control: who deployed each version. Before this column the
     # version notes were used for that, so move them over once, when it is added.
     try:

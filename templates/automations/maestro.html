@@ -35,6 +35,23 @@
         <p class="flash-note">{{ run['message'] }}</p>
     {% endif %}
 
+    {% for alert in run.get('alerts', []) %}
+    <div class="maestro-alert maestro-alert-{{ alert['kind'] }}">
+        <h3>{{ alert['title'] }}{% if alert['people'] %} <span class="muted">({{ alert['people']|length }})</span>{% endif %}</h3>
+        <p>{{ alert['action'] }}</p>
+        {% if alert['people'] %}
+        <div class="table-scroll">
+        <table class="history-table">
+            <thead><tr><th>CIM</th><th>Name</th><th>Trainer</th></tr></thead>
+            <tbody>
+            {% for p in alert['people'] %}<tr><td>{{ p['cim'] }}</td><td>{{ p['name'] }}</td><td>{{ p['trainer'] or '—' }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
     <p class="hint">From {% for key, entry in run['inputs'].items() %}<a href="{{ url_for('automations.maestro_download', run_id=run['id'], kind=key) }}">{{ entry['filename'] }}</a>{{ ' and ' if loop.first }}{% endfor %}.</p>
 </div>
 {% endif %}
@@ -60,7 +77,7 @@
             </td>
             <td class="row-actions">
                 <form method="POST" action="{{ url_for('automations.maestro_delete', run_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this run and its files?');">{{ csrf_field() }}
-                    <button type="submit" class="secondary small-btn">Delete</button>
+                    <button type="submit" class="secondary small-btn danger">Delete</button>
                 </form>
             </td>
         </tr>

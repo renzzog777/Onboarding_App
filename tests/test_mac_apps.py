@@ -242,11 +242,14 @@ def test_release_history_by_year(it):
     teams = next(l for l in rep["lanes"] if l["app"]["name"] == "Microsoft Teams")
     assert [(s["r"]["version"], s["carried"]) for s in teams["segs"]] == [("24.1", True), ("24.8", False), ("24.10", False)]
     assert teams["segs"][0]["left"] == 0 and rep["today_pct"] is not None
+    assert teams["segs"][0]["short"] == "from 2025" and teams["segs"][0]["align"] == "start"
+    assert all({"side", "level"} <= s.keys() for s in teams["segs"]) and teams["up"] >= 1
     assert mac_apps.year_report(recs, 2025, today="2026-12-07")["today_pct"] is None
 
     page = it.get("/it/apps/releases?year=2026").data.decode()
     assert "Release history" in page and "Mar 2026" in page and "first recorded" in page
     assert 'href="/it/apps/releases?year=2025"' in page and 'data-tip="Microsoft Teams 24.10' in page
+    assert page.count('class="vt-event ') == 4 and page.count('class="vt vt-compact"') == 2 and "rel-seg" not in page
     assert "No version was deployed in 2019" in it.get("/it/apps/releases?year=2019").data.decode()
 
     csv_2026 = it.get("/it/apps/export/releases.csv?year=2026").data.decode("utf-8-sig").splitlines()
@@ -389,6 +392,28 @@ def test_app_timeline_data(it):
     assert mac_apps.app_timeline([], today="2026-12-07") is None
 
 
+def test_app_timeline_labels_never_overlap():
+    def row(version, deployed, retired="", status="Deprecated"):
+        return {"version": version, "deployed_date": deployed, "retired_date": retired, "status": status,
+                "deployed_by": ""}
+    # Five updates in two weeks, then one months later: crowded labels spread over sides and levels.
+    days = ["2026-03-01", "2026-03-03", "2026-03-06", "2026-03-09", "2026-03-12", "2026-09-01"]
+    rows = [row(str(i), d, days[i + 1] if i + 1 < len(days) else "", "Deprecated" if i + 1 < len(days) else "Deployed")
+            for i, d in enumerate(days)]
+    t = mac_apps.app_timeline(rows, today="2026-12-07")
+    w = mac_apps.TIMELINE_LABEL_W
+    def extent(l):
+        x = l["left"]
+        lo = x - 2 if l["align"] == "start" else x - w + 2 if l["align"] == "end" else x - w / 2
+        return lo, lo + w
+    placed = [(l["side"], l["level"], *extent(l)) for l in t["lanes"]]
+    for i, a in enumerate(placed):
+        for b in placed[i + 1:]:
+            assert (a[0], a[1]) != (b[0], b[1]) or a[3] <= b[2] or b[3] <= a[2]
+    assert t["lanes"][0]["level"] == 0 and t["lanes"][-1]["level"] == 0  # the lone last one sits next to the axis
+    assert t["up"] + t["down"] >= 3 and t["lanes"][0]["align"] == "start"
+
+
 def test_app_timeline_ticks_for_long_histories():
     def row(version, deployed, retired="", status="Deprecated"):
         return {"version": version, "deployed_date": deployed, "retired_date": retired, "status": status,
@@ -405,7 +430,8 @@ def test_app_timeline_page_and_buttons(it):
     i = _deploy_three(it)
     page = it.get(f"/it/apps/{i}/timeline").data.decode()
     assert "Microsoft Teams: update timeline" in page
-    assert page.count('class="rel-seg ') == 3 and page.count('class="rel-seg current"') == 1
+    assert page.count('class="vt-event ') == 3 and page.count('class="vt-span current"') == 1
+    assert page.count('<span class="vt-now">In use</span>') == 1
     assert "Replaced 24.10, 62 days after it" in page and "by Ana" in page
     assert "<b>Next:</b> 25.1" in page and "55 days" in page
     assert f'href="/it/apps/{i}/timeline">View timeline</a>' in it.get(f"/it/apps/{i}").data.decode()
@@ -417,3 +443,24 @@ def test_app_timeline_page_and_buttons(it):
     assert f"/it/apps/{z}/timeline" not in it.get("/it/apps").data.decode()
     assert it.get("/it/apps/99999/timeline").status_code == 404
     assert app_module.app.test_client().get(f"/it/apps/{i}/timeline").status_code == 302  # IT login needed
+
+
+def test_category_is_a_dropdown_with_other(it):
+    add_app(it)  # category Communication
+    i = app_id()
+    page = it.get(f"/it/apps/{i}").data.decode()
+    assert '<select name="category" data-category>' in page and "<option selected>Communication</option>" in page
+    assert "<option>Security</option>" in page and 'value="__other__"' in page and "datalist" not in page
+
+    def edit(**fields):
+        data = {"name": "Microsoft Teams", "vendor": "Microsoft", "deployment": "Jamf App Installers", **fields}
+        return it.post(f"/it/apps/{i}/edit", data=data)
+
+    edit(category="Security")  # picking another option replaces the old one directly
+    assert mac_apps.get_app(i)["category"] == "Security"
+    edit(category="__other__", category_other="  Video   conferencing ")
+    assert mac_apps.get_app(i)["category"] == "Video conferencing"
+    # A category typed once becomes a choice for every app.
+    assert "<option>Video conferencing</option>" in it.get("/it/apps").data.decode()
+    edit(category="")
+    assert mac_apps.get_app(i)["category"] == ""

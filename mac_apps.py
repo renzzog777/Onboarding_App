@@ -7,6 +7,7 @@ no Jamf API connection).
   /it/apps                 catalog: search, add an app, CSV export
   /it/apps/<id>            one app: details, versions, activity log
   /it/apps/<id>/timeline   one app's updates drawn on a timeline
+  /it/apps/<id>/icon.png   the app's icon (optional; mac_app_icons.py normalizes uploads)
   /it/apps/log             activity log of all apps
   /it/apps/releases        release history: every deployment, by year, with a timeline
   /it/apps/import          Excel import: upload, preview, confirm (mac_apps_import.py)
@@ -26,9 +27,10 @@ import time
 import uuid
 from datetime import date, timedelta
 
-from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, send_file, url_for
 
 import database as db
+import mac_app_icons
 import mac_apps_import
 from auth import admin_required
 from automations.workbook import ALLOWED_EXTENSIONS as WORKBOOK_EXTENSIONS, WorkbookError
@@ -43,6 +45,9 @@ DEPLOYMENTS = [
     "Patch Management",
     "Manual / other",
 ]
+CATEGORY_PRESETS = ["Browser", "Communication", "Productivity", "Security", "Remote support", "VPN", "Utilities",
+                    "Development", "Design"]
+CATEGORY_OTHER = "__other__"  # the Category drop-down's "Other" choice; the text box beside it holds the name
 APP_FIELDS = ("name", "bundle_id", "vendor", "category", "deployment", "notes")
 VERSION_FIELDS = ("version", "status", "release_date", "deployed_date", "retired_date", "deployed_by")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -80,6 +85,25 @@ def _log(conn, app_id, app_name, message):
 def _clean(form, fields):
     return {f: " ".join(form.get(f, "").split()) if f != "notes" else form.get(f, "").strip()
             for f in fields}
+
+
+def _app_form(form):
+    """The app fields of a submitted add/edit form. Category comes from a
+    drop-down; its Other choice takes the typed name from category_other."""
+    data = _clean(form, APP_FIELDS)
+    if data["category"] == CATEGORY_OTHER:
+        data["category"] = " ".join(form.get("category_other", "").split())
+    return data
+
+
+def categories():
+    """Choices for the Category drop-down: the usual ones plus every category already in use."""
+    with db.get_conn() as conn:
+        used = [r[0] for r in conn.execute("SELECT DISTINCT category FROM mac_apps WHERE category != ''")]
+    seen = {}
+    for c in CATEGORY_PRESETS + used:
+        seen.setdefault(c.lower(), c)
+    return sorted(seen.values(), key=str.lower)
 
 
 def _app_problem(data, app_id=None):
@@ -276,10 +300,12 @@ def year_report(records, year, today=None):
                 continue
             left, right = pct(start), pct(end + timedelta(days=1)) if r["current"] else pct(end)
             segs.append({"r": r, "left": left, "width": round(max(right - left, 0.4), 3),
-                         "carried": start < first, "new": start >= first})
-        segs.sort(key=lambda s: s["left"])
+                         "carried": start < first, "new": start >= first,
+                         "short": f"from {start.year}" if start < first else f"{MONTHS[start.month - 1]} {start.day}"})
+        segs.sort(key=lambda s: (s["left"], s["r"]["deployed"]))
+        up, down = _place_labels(segs, RELEASE_LABEL_W)
         lane_app = next(r["app"] for r in entries if r["app"]["id"] == app_id)
-        lanes.append({"app": lane_app, "segs": segs,
+        lanes.append({"app": lane_app, "segs": segs, "up": up, "down": down,
                       "count": sum(1 for r in entries if r["app"]["id"] == app_id)})
     lanes.sort(key=lambda l: l["app"]["name"].lower())
     t = date.fromisoformat(today)
@@ -295,6 +321,35 @@ def year_report(records, year, today=None):
 def _month_add(d, months):
     m = d.month - 1 + months
     return date(d.year + m // 12, m % 12 + 1, 1)
+
+
+TIMELINE_LABEL_W = 18  # a version label's width, in % of the narrowest timeline (9rem of 50rem)
+RELEASE_LABEL_W = 16   # release history lanes: compact labels, 6.5rem of a 42rem lane
+
+
+def _place_labels(lanes, w=TIMELINE_LABEL_W):
+    """Give each deployment's label a place on the timeline: above or below
+    the axis ("side"), how far out ("level", 0 = next to the axis) and how it
+    lines up with its dot ("align": centred, or left/right-anchored near the
+    ends). Labels alternate above and below; one that would overlap a label
+    already placed moves to the other side, then further out. Returns how many
+    levels each side uses. `lanes` must be ordered left to right."""
+    taken = {"up": [], "down": []}  # per side, per level: right edge of the last label
+    for i, l in enumerate(lanes):
+        x = l["left"]
+        align, lo = ("start", x - 2) if x < w / 2 else ("end", x - w + 2) if x > 100 - w / 2 else ("center", x - w / 2)
+        pref = ("up", "down") if i % 2 == 0 else ("down", "up")
+        level = 0
+        while True:
+            side = next((sd for sd in pref if len(taken[sd]) <= level or taken[sd][level] <= lo), None)
+            if side:
+                break
+            level += 1
+        if len(taken[side]) <= level:
+            taken[side].append(0)
+        taken[side][level] = lo + w + 1
+        l.update(side=side, level=level, align=align)
+    return len(taken["up"]), len(taken["down"])
 
 
 def app_timeline(versions, today=None):
@@ -343,8 +398,9 @@ def app_timeline(versions, today=None):
         lanes.append({"v": v, "current": h["current"], "days": h["days"], "left": left,
                       "width": round(max(right - left, 0.6), 3), "previous": prev["version"] if prev else "",
                       "after": after, "open_ended": not h["current"] and not v["retired_date"]})
+    up, down = _place_labels(lanes)
     return {
-        "lanes": lanes, "ticks": ticks, "today_pct": pct(t),
+        "lanes": lanes, "ticks": ticks, "today_pct": pct(t), "up": up, "down": down,
         "first": hist[0]["version"]["deployed_date"], "updates": len(hist),
         "current": next((l for l in lanes if l["current"]), None),
         "avg_gap": round(sum(gaps) / len(gaps)) if gaps else None,
@@ -366,12 +422,13 @@ def index(error=None, form=None, status=200):
         "none": sum(1 for r in rows if not r["deployed"]),
     }
     return render_template("mac_apps/index.html", rows=rows, counts=counts, deployments=DEPLOYMENTS,
-                           statuses=STATUSES, error=error, form=form or {}), status
+                           statuses=STATUSES, error=error, form=form or {}, icon_accept=mac_app_icons.ACCEPT,
+                           categories=categories()), status
 
 
 @bp.post("")
 def create():
-    data = _clean(request.form, APP_FIELDS)
+    data = _app_form(request.form)
     first = _clean(request.form, ("first_version", "first_status", "first_deployed_by"))
     if first["first_status"] not in STATUSES:
         first["first_status"] = "Deployed"
@@ -381,6 +438,13 @@ def create():
         problem = DEPLOYED_BY_REQUIRED
     if not problem and len(first["first_deployed_by"]) > 200:
         problem = "A field is too long."
+    icon = None
+    upload = request.files.get("icon")
+    if not problem and upload and upload.filename:
+        try:
+            icon = mac_app_icons.normalize(upload.read(mac_app_icons.MAX_BYTES + 1))
+        except mac_app_icons.IconError as e:
+            problem = f"Icon: {e}"
     if problem:
         return index(error=problem, form={**data, **first}, status=400)
     with db.get_conn() as conn:
@@ -391,6 +455,10 @@ def create():
             (*[data[f] for f in APP_FIELDS], now, now))
         app_id = cur.lastrowid
         _log(conn, app_id, data["name"], "App added")
+        if icon:
+            mac_app_icons.save(app_id, icon)
+            conn.execute("UPDATE mac_apps SET icon_at = ? WHERE id = ?", (now, app_id))
+            _log(conn, app_id, data["name"], "Icon uploaded")
         if first["first_version"]:
             status = first["first_status"]
             conn.execute(
@@ -414,7 +482,8 @@ def detail(app_id, error=None, status=200, open_form=None):
     return render_template("mac_apps/detail.html", app=app, versions=versions, log=log,
                            history=update_history(versions),
                            deployments=DEPLOYMENTS, statuses=STATUSES, error=error,
-                           open_form=open_form, today=_today()), status
+                           open_form=open_form, today=_today(), icon_accept=mac_app_icons.ACCEPT, categories=categories(),
+                           icon_size=mac_app_icons.ICON_SIZE), status
 
 
 @bp.get("/<int:app_id>/timeline")
@@ -430,7 +499,7 @@ def timeline(app_id):
 @bp.post("/<int:app_id>/edit")
 def edit(app_id):
     app = get_app(app_id)
-    data = _clean(request.form, APP_FIELDS)
+    data = _app_form(request.form)
     problem = _app_problem(data, app_id)
     if problem:
         return detail(app_id, error=problem, status=400, open_form="app")
@@ -456,8 +525,49 @@ def delete(app_id):
     with db.get_conn() as conn:
         _log(conn, app_id, app["name"], "App deleted (with its versions)")
         conn.execute("DELETE FROM mac_apps WHERE id = ?", (app_id,))
+    mac_app_icons.remove(app_id)
     flash(f"Deleted “{app['name']}”. Its history stays in the activity log.")
     return redirect(url_for(".index"))
+
+
+# ------------------------------------------------------------------ icons
+
+
+@bp.get("/<int:app_id>/icon.png")
+def icon(app_id):
+    app = get_app(app_id)
+    if not app["icon_at"] or not os.path.exists(mac_app_icons.path(app_id)):
+        abort(404)
+    # The page links it as icon.png?v=<icon_at>, so a new upload gets a new URL.
+    return send_file(mac_app_icons.path(app_id), mimetype="image/png", max_age=30 * 86400)
+
+
+@bp.post("/<int:app_id>/icon")
+def upload_icon(app_id):
+    app = get_app(app_id)
+    upload = request.files.get("icon")
+    try:
+        png = mac_app_icons.normalize(upload.read(mac_app_icons.MAX_BYTES + 1) if upload and upload.filename else b"")
+    except mac_app_icons.IconError as e:
+        return detail(app_id, error=f"Icon: {e}", status=400, open_form="icon")
+    mac_app_icons.save(app_id, png)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE mac_apps SET icon_at = ?, updated_at = ? WHERE id = ?", (db._now(), db._now(), app_id))
+        _log(conn, app_id, app["name"], "Icon replaced" if app["icon_at"] else "Icon uploaded")
+    flash(f"Icon saved, resized to {mac_app_icons.ICON_SIZE}×{mac_app_icons.ICON_SIZE}.")
+    return redirect(url_for(".detail", app_id=app_id))
+
+
+@bp.post("/<int:app_id>/icon/delete")
+def delete_icon(app_id):
+    app = get_app(app_id)
+    mac_app_icons.remove(app_id)
+    if app["icon_at"]:
+        with db.get_conn() as conn:
+            conn.execute("UPDATE mac_apps SET icon_at = '', updated_at = ? WHERE id = ?", (db._now(), app_id))
+            _log(conn, app_id, app["name"], "Icon removed")
+        flash("Icon removed.")
+    return redirect(url_for(".detail", app_id=app_id))
 
 
 # ------------------------------------------------------------------ versions

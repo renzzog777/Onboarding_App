@@ -2,7 +2,16 @@
 <span class="status-pill v-{{ status|replace(' ', '-') }}">{{ status }}</span>
 {%- endmacro %}
 
-{% macro app_fields(deployments, a) -%}
+{# An app's icon, or a tile with its first letter when it has none. size: xs (release history), md (catalog), lg (page titles), xl (icon editor). #}
+{% macro app_icon(a, size='sm') -%}
+{% if a.icon_at -%}
+<img class="app-icon app-icon-{{ size }}" src="{{ url_for('mac_apps.icon', app_id=a.id, v=a.icon_at) }}" alt="" loading="lazy">
+{%- else -%}
+<span class="app-icon app-icon-{{ size }} app-icon-blank" aria-hidden="true">{{ (a.name or '?')[:1]|upper }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro app_fields(deployments, a, categories) -%}
 <div class="form-grid">
     <label>App name <span class="muted">(required)</span>
         <input type="text" name="name" value="{{ a.get('name', '') }}" required maxlength="200" placeholder="Microsoft Teams">
@@ -13,8 +22,16 @@
     <label>Bundle ID
         <input type="text" name="bundle_id" value="{{ a.get('bundle_id', '') }}" maxlength="200" placeholder="com.microsoft.teams2">
     </label>
+    {% set cat = a.get('category', '') %}{% set other = cat == '__other__' %}
+    {% set other_text = a.get('category_other', '') if other else '' %}
     <label>Category
-        <input type="text" name="category" value="{{ a.get('category', '') }}" maxlength="200" placeholder="Communication" list="mac-app-categories">
+        <select name="category" data-category>
+            <option value="">—</option>
+            {% for c in categories %}<option{{ ' selected' if c|lower == cat|lower }}>{{ c }}</option>{% endfor %}
+            {% if cat and not other and cat|lower not in categories|map('lower')|list %}<option selected>{{ cat }}</option>{% endif %}
+            <option value="__other__"{{ ' selected' if other }}>Other (type a new one)…</option>
+        </select>
+        <input type="text" name="category_other" value="{{ other_text }}" maxlength="200" placeholder="New category name" aria-label="New category name" class="category-other" {{ '' if other else 'hidden' }}>
     </label>
     <label>Deployment
         <select name="deployment">
@@ -26,7 +43,4 @@
 <label>Notes
     <textarea name="notes" rows="3" maxlength="2000" placeholder="Jamf policy name, scope, known issues, license info...">{{ a.get('notes', '') }}</textarea>
 </label>
-<datalist id="mac-app-categories">
-    {% for c in ['Browser', 'Communication', 'Productivity', 'Security', 'Remote support', 'VPN', 'Utilities', 'Development', 'Design'] %}<option value="{{ c }}">{% endfor %}
-</datalist>
 {%- endmacro %}

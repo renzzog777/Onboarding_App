@@ -1,7 +1,8 @@
 """
 automations/
 Admin-only Automations module. Each automation is a section of the
-/automations hub; the first one is Maestro.
+/automations hub: Maestro and the Alternative Tracker
+(automations/tracker.py).
 
 Maestro: takes the Training Roster and the Credentials Roster (Excel or CSV)
 and builds the Onboarding file (automations/maestro.py holds the rules).
@@ -31,7 +32,7 @@ from flask import (
 
 from auth import admin_required
 
-from . import maestro
+from . import maestro, tracker
 from .workbook import ALLOWED_EXTENSIONS
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -133,9 +134,11 @@ def maestro_run():
 
     out_name = maestro.output_filename()
     try:
+        alerts = []
         stats = maestro.build_onboarding(
-            paths["training"], paths["credentials"], os.path.join(run_path, out_name)
+            paths["training"], paths["credentials"], os.path.join(run_path, out_name), alerts
         )
+        run["alerts"] = alerts
         run["status"] = "generated"
         run["output"] = out_name
         run["message"] = stats or ""
@@ -182,3 +185,65 @@ def maestro_delete(run_id):
     shutil.rmtree(_run_dir(run_id))
     flash("Run deleted.")
     return redirect(url_for(".maestro_page"))
+
+
+# ---------- Alternative Tracker ----------
+
+@bp.route("/maestro/tracker")
+@bp.route("/maestro/tracker/<path:rest>")
+@admin_required
+def tracker_old_address(rest=""):
+    """The tracker used to live under Maestro: send old links to its page."""
+    return redirect(url_for(".tracker_page"), code=301)
+
+
+@bp.route("/tracker")
+@admin_required
+def tracker_page():
+    run_id = request.args.get("run")
+    run = tracker.load_run(run_id) if run_id else None
+    if run_id and not run:
+        abort(404)
+    return render_template(
+        "automations/tracker.html",
+        run=run,
+        runs=tracker.list_runs(),
+        inputs=tracker.INPUTS,
+        run_accept=",".join("." + e for e in sorted(ALLOWED_EXTENSIONS)),
+    )
+
+
+@bp.route("/tracker/run", methods=["POST"])
+@admin_required
+def tracker_run():
+    try:
+        run = tracker.new_run({key: request.files.get(key) for key, _ in tracker.INPUTS})
+    except tracker.TrackerError as e:
+        flash(str(e))
+        return redirect(url_for(".tracker_page"))
+    return redirect(url_for(".tracker_page", run=run["id"]))
+
+
+@bp.route("/tracker/runs/<run_id>/<kind>")
+@admin_required
+def tracker_run_download(run_id, kind):
+    run = tracker.load_run(run_id)
+    if not run:
+        abort(404)
+    if kind == "output" and run.get("output"):
+        name, download_name = run["output"], run["output"]
+    elif kind in run["inputs"]:
+        name, download_name = run["inputs"][kind]["stored"], run["inputs"][kind]["filename"]
+    else:
+        abort(404)
+    return send_file(os.path.join(tracker.run_dir(run_id), name), as_attachment=True,
+                     download_name=download_name)
+
+
+@bp.route("/tracker/runs/<run_id>/delete", methods=["POST"])
+@admin_required
+def tracker_run_delete(run_id):
+    if not tracker.delete_run(run_id):
+        abort(404)
+    flash("Run deleted.", "ok")
+    return redirect(url_for(".tracker_page"))

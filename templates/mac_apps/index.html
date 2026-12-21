@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "mac_apps/_macros.html" import pill, app_fields %}
+{% from "mac_apps/_macros.html" import pill, app_fields, app_icon %}
 {% block title %}Apps Version Control{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
@@ -39,9 +39,9 @@
             {% set a = r.app %}
             <tr data-search="{{ [a.name, a.vendor, a.category, a.bundle_id, r.deployed.version if r.deployed else '', r.pending.version if r.pending else '']|join(' ')|lower }}"
                 data-state="{{ 'none' if not r.deployed else '' }} {{ 'pending' if r.pending else '' }} {{ r.pending.status if r.pending else '' }}">
-                <td><a href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
+                <td><div class="app-cell">{{ app_icon(a, 'md') }}<div><a class="mac-app-name" href="{{ url_for('mac_apps.detail', app_id=a.id) }}"><b>{{ a.name }}</b></a>
                     {% if a.vendor %}<br><span class="muted hint">{{ a.vendor }}</span>{% endif %}
-                    {% if r.deployed %}<br><a class="mac-timeline-link" href="{{ url_for('mac_apps.timeline', app_id=a.id) }}">Timeline</a>{% endif %}</td>
+                    {% if r.deployed %}<br><a class="mac-timeline-link" href="{{ url_for('mac_apps.timeline', app_id=a.id) }}">Timeline</a>{% endif %}</div></div></td>
                 <td>{{ a.category or '' }}</td>
                 <td>{{ a.deployment or '' }}</td>
                 <td>{% if r.deployed %}<b>{{ r.deployed.version }}</b>{% if r.deployed.deployed_date %}<br><span class="muted hint">since {{ r.deployed.deployed_date }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}</td>
@@ -59,8 +59,11 @@
 
 <details class="card add-card" {{ 'open' if error or not rows }}>
     <summary><h2>Add an app</h2></summary>
-    <form method="POST" action="{{ url_for('mac_apps.create') }}">{{ csrf_field() }}
-        {{ app_fields(deployments, form) }}
+    <form method="POST" action="{{ url_for('mac_apps.create') }}" enctype="multipart/form-data">{{ csrf_field() }}
+        {{ app_fields(deployments, form, categories) }}
+        <label>Icon <span class="muted">(optional; resized to 256×256, you can add or change it later)</span>
+            <input type="file" name="icon" accept="{{ icon_accept }}">
+        </label>
         <div class="form-grid">
             <label>Current version <span class="muted">(optional)</span>
                 <input type="text" name="first_version" value="{{ form.get('first_version', '') }}" maxlength="100" placeholder="24.10.1">

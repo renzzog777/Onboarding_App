@@ -83,7 +83,7 @@
                     {% endif %}
                     &middot;
                     <form method="POST" action="{{ url_for('delete_resource', resource_id=r['id']) }}" class="inline-form" onsubmit="return confirm('Delete this resource? Its PDF, Markdown and assistant index are removed.');">{{ csrf_field() }}
-                        <button type="submit" class="secondary small-btn">Delete</button>
+                        <button type="submit" class="secondary small-btn danger">Delete</button>
                     </form>
                 </td>
             </tr>

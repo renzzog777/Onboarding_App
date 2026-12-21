@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "mac_apps/_macros.html" import pill %}
+{% from "mac_apps/_macros.html" import pill, app_icon %}
 {% block title %}{{ app.name }} timeline - Apps Version Control{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('mac_apps.index') }}">Apps Version Control</a> / <a href="{{ url_for('mac_apps.detail', app_id=app.id) }}">{{ app.name }}</a> / Timeline</p>
 <div class="card-title-row">
-    <h1>{{ app.name }}: update timeline</h1>
+    <h1 class="app-title">{{ app_icon(app, 'lg') }}<span>{{ app.name }}: update timeline</span></h1>
     <a class="btn secondary" href="{{ url_for('mac_apps.detail', app_id=app.id) }}">Back to {{ app.name }}</a>
 </div>
 <p class="muted">{{ [app.vendor, app.category, app.deployment]|select|join(' · ') or '' }}</p>
@@ -27,29 +27,32 @@
     <div class="card-title-row">
         <h2>Timeline</h2>
         <div class="rel-legend muted hint">
-            <span><i class="rel-key new"></i>Replaced</span>
-            <span><i class="rel-key current"></i>In use now</span>
+            <span><i class="vt-key"></i>Replaced</span>
+            <span><i class="vt-key current"></i>In use now</span>
             <span><i class="rel-key today"></i>Today</span>
         </div>
     </div>
-    <p class="muted hint">One row per version, oldest at the top. Each bar runs from the day the version was deployed to the day it was replaced. Point at a bar for details.</p>
-    <div class="rel-timeline app-timeline">
-        <div class="rel-lane rel-axis">
-            <span></span>
-            <div class="rel-track">{% for k in t.ticks %}<span style="left: {{ k.left }}%">{{ k.name }}</span>{% endfor %}</div>
-        </div>
+    <p class="muted hint">Each dot is a deployment, placed on the day it went live. The colored line after it shows how long that version stayed in use. Point at a version for details.</p>
+    <div class="vt-scroll">
+    <div class="vt" style="--up: {{ t.up }}; --down: {{ t.down }}">
+        {% for k in t.ticks %}<i class="vt-grid" style="left: {{ k.left }}%"></i><span class="vt-tick" style="left: {{ k.left }}%">{{ k.name }}</span>{% endfor %}
+        <i class="vt-axis"></i>
+        {% for l in t.lanes %}<i class="vt-span{{ ' current' if l.current }}" style="left: {{ l.left }}%; width: {{ l.width }}%"></i>{% endfor %}
+        <i class="vt-today" style="left: {{ t.today_pct }}%"></i>
         {% for l in t.lanes %}{% set v = l.v %}
-        <div class="rel-lane">
-            <span class="app-timeline-version"><b>{{ v.version }}</b></span>
-            <div class="rel-track">
-                {% for k in t.ticks %}<i class="rel-grid" style="left: {{ k.left }}%"></i>{% endfor %}
-                <i class="rel-today" style="left: {{ t.today_pct }}%"></i>
-                <span class="rel-seg {{ 'current' if l.current else 'new' }}" style="left: {{ l.left }}%; width: {{ l.width }}%"
-                      data-tip="{{ app.name }} {{ v.version }}&#10;Deployed {{ v.deployed_date }}{% if v.deployed_by %} by {{ v.deployed_by }}{% endif %}{% if l.previous %}&#10;Replaced {{ l.previous }}, {{ l.after }} day{{ '' if l.after == 1 else 's' }} after it{% endif %}&#10;{% if l.current %}In use now, {{ l.days }} day{{ '' if l.days == 1 else 's' }} so far{% elif l.open_ended %}Replaced date not recorded{% else %}Replaced {{ v.retired_date }}, in use {{ l.days }} day{{ '' if l.days == 1 else 's' }}{% endif %}"
-                      role="img" aria-label="{{ v.version }}: deployed {{ v.deployed_date }}, {% if l.current %}in use now{% else %}replaced {{ v.retired_date or 'date not recorded' }}{% endif %}"></span>
+        <div class="vt-event vt-{{ l.side }} vt-{{ l.align }}{{ ' current' if l.current }}" style="left: {{ l.left }}%; --lvl: {{ l.level }}"
+             tabindex="0" data-tip="{{ app.name }} {{ v.version }}&#10;Deployed {{ v.deployed_date }}{% if v.deployed_by %} by {{ v.deployed_by }}{% endif %}{% if l.previous %}&#10;Replaced {{ l.previous }}, {{ l.after }} day{{ '' if l.after == 1 else 's' }} after it{% endif %}&#10;{% if l.current %}In use now, {{ l.days }} day{{ '' if l.days == 1 else 's' }} so far{% elif l.open_ended %}Replaced date not recorded{% else %}Replaced {{ v.retired_date }}, in use {{ l.days }} day{{ '' if l.days == 1 else 's' }}{% endif %}"
+             aria-label="{{ v.version }}: deployed {{ v.deployed_date }}, {% if l.current %}in use now{% else %}replaced {{ v.retired_date or 'date not recorded' }}{% endif %}">
+            <i class="vt-stem"></i>
+            <i class="vt-dot"></i>
+            <div class="vt-label">
+                <div class="vt-head"><b>{{ v.version }}</b>{% if l.current %}<span class="vt-now">In use</span>{% endif %}</div>
+                <span>{{ v.deployed_date }}</span>
+                {% if v.deployed_by %}<span>by {{ v.deployed_by }}</span>{% endif %}
             </div>
         </div>
         {% endfor %}
+    </div>
     </div>
 </div>
 
