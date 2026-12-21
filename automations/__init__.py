@@ -133,9 +133,11 @@ def maestro_run():
 
     out_name = maestro.output_filename()
     try:
+        alerts = []
         stats = maestro.build_onboarding(
-            paths["training"], paths["credentials"], os.path.join(run_path, out_name)
+            paths["training"], paths["credentials"], os.path.join(run_path, out_name), alerts
         )
+        run["alerts"] = alerts
         run["status"] = "generated"
         run["output"] = out_name
         run["message"] = stats or ""
@@ -199,48 +201,7 @@ def tracker_page():
         runs=tracker.list_runs(),
         inputs=tracker.INPUTS,
         run_accept=",".join("." + e for e in sorted(ALLOWED_EXTENSIONS)),
-        examples=tracker.list_examples(),
-        accept=",".join("." + e for e in sorted(tracker.EXAMPLE_EXTENSIONS)),
-        rules_ready=tracker.RULES_READY,
-        roles=tracker.ROLES,
-        role_labels=tracker.ROLE_LABELS,
-        notes_max=tracker.NOTES_MAX,
     )
-
-
-@bp.route("/maestro/tracker/examples", methods=["POST"])
-@admin_required
-def tracker_example_upload():
-    try:
-        example = tracker.save_example(
-            {key: request.files.get(key) for key, _, _ in tracker.ROLES},
-            request.form.get("notes", ""))
-    except tracker.ExampleError as e:
-        flash(str(e))
-    else:
-        names = ", ".join(tracker.ROLE_LABELS[k] for k in example["files"])
-        flash(f"Sample uploaded: {names}.", "ok")
-    return redirect(url_for(".tracker_page"))
-
-
-@bp.route("/maestro/tracker/examples/<example_id>/<role>/download")
-@admin_required
-def tracker_example_download(example_id, role):
-    example = tracker.load_example(example_id)
-    if not example or role not in example["files"]:
-        abort(404)
-    entry = example["files"][role]
-    return send_file(os.path.join(tracker.example_dir(example_id), entry["stored"]),
-                     as_attachment=True, download_name=entry["filename"])
-
-
-@bp.route("/maestro/tracker/examples/<example_id>/delete", methods=["POST"])
-@admin_required
-def tracker_example_delete(example_id):
-    if not tracker.delete_example(example_id):
-        abort(404)
-    flash("Sample deleted.", "ok")
-    return redirect(url_for(".tracker_page"))
 
 
 @bp.route("/maestro/tracker/run", methods=["POST"])
@@ -249,7 +210,7 @@ def tracker_run():
     try:
         run = tracker.new_run({key: request.files.get(key) for key, _ in tracker.INPUTS})
     except tracker.TrackerError as e:
-        flash(str(e), "run")
+        flash(str(e))
         return redirect(url_for(".tracker_page"))
     return redirect(url_for(".tracker_page", run=run["id"]))
 
@@ -275,5 +236,5 @@ def tracker_run_download(run_id, kind):
 def tracker_run_delete(run_id):
     if not tracker.delete_run(run_id):
         abort(404)
-    flash("Run deleted.", "run-ok")
+    flash("Run deleted.", "ok")
     return redirect(url_for(".tracker_page"))

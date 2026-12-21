@@ -13,7 +13,7 @@
         <input type="file" id="run-{{ key }}" name="{{ key }}" accept="{{ run_accept }}">
         {% endfor %}
         <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Everyone on the Shipping Sheet with a Kit # gets a row; the serial comes from the Wave Tracker and the logins from the Credentials Roster, matched on CIM.</p>
-        {% for category, message in get_flashed_messages(with_categories=true) %}{% if category.startswith('run') %}<p class="{{ 'upload-ok' if category == 'run-ok' else 'error' }}">{{ message }}</p>{% endif %}{% endfor %}
+        {% for category, message in get_flashed_messages(with_categories=true) %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endfor %}
         <button type="submit">Upload and generate</button>
     </form>
 </div>
@@ -63,45 +63,4 @@
 </div>
 {% endif %}
 
-<div class="card">
-    <h2>Samples</h2>
-    <p class="muted">If a tracker comes out wrong, upload the files and the tracker as it should be, so the rules can be corrected. Upload the Wave Tracker and the Shipping Sheet, the Credentials Roster if the tracker uses it, and the finished Alternative Tracker you made from those same files. With all of them, Maestro's result can be checked against yours.</p>
-    <form method="POST" action="{{ url_for('automations.tracker_example_upload') }}" enctype="multipart/form-data">{{ csrf_field() }}
-        {% for key, label, hint in roles %}
-        <label for="{{ key }}">{{ label }}{% if hint %} <span class="muted">({{ hint }})</span>{% endif %}</label>
-        <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}">
-        {% endfor %}
-        <label for="notes">Notes <span class="muted">(optional)</span></label>
-        <textarea id="notes" name="notes" rows="4" maxlength="{{ notes_max }}" placeholder="Anything done by hand: which rows are left out, how kits are matched to people, the sort order..."></textarea>
-        <p class="muted hint">Excel (.xlsx, .xlsm, .xls), .csv, .pdf or .docx, up to 100 MB in total. All the files you choose are kept together as one sample.</p>
-        {% for category, message in get_flashed_messages(with_categories=true) %}{% if not category.startswith('run') %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endif %}{% endfor %}
-        <button type="submit">Upload sample</button>
-    </form>
-</div>
-
-{% if examples %}
-<div class="card">
-    <h2>Uploaded samples</h2>
-    <p class="muted hint">Samples contain personal data and passwords: delete them once they are no longer needed.</p>
-    <div class="table-scroll">
-    <table class="history-table">
-        <thead><tr><th>Uploaded</th><th>Files</th><th>Notes</th><th></th></tr></thead>
-        <tbody>
-        {% for e in examples %}
-        <tr>
-            <td>{{ e['uploaded_at'][:16].replace('T', ' ') }}</td>
-            <td>{% for key, entry in e['files'].items() %}<span class="muted">{{ role_labels.get(key, key) }}:</span> <a href="{{ url_for('automations.tracker_example_download', example_id=e['id'], role=key) }}">{{ entry['filename'] }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
-            <td>{{ e['notes'] or '—' }}</td>
-            <td class="row-actions">
-                <form method="POST" action="{{ url_for('automations.tracker_example_delete', example_id=e['id']) }}" class="inline-form" onsubmit="return confirm('Delete this sample and its files?');">{{ csrf_field() }}
-                    <button type="submit" class="secondary small-btn danger">Delete</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-</div>
-{% endif %}
 {% endblock %}

@@ -172,7 +172,7 @@ def test_red_marks_dashes_and_any_order(admin):
     styles[(4, "D")] = {"font": "FFC00000"}
     styles[(5, "C")] = {"fill": "FFFFC7CE"}
     styles[(6, "E")] = {"fill": "FFFF0000"}
-    styles[(7, "C")] = {"fill": "FFFFC000"}
+    styles[(7, "C")] = {"fill": "FFFF9900"}
     creds = [["O365 email", "CIM"]] + [[f"p{c}@ac.example.com", c] for c in (6, 2, 5, 4, 3, 1)]
     r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
         "training": (styled_xlsx(rows, styles), "t.xlsx"),
@@ -196,6 +196,68 @@ def test_red_marks_dashes_and_any_order(admin):
 def test_is_red(hex6, red):
     from automations import maestro
     assert maestro.is_red(hex6) is red
+
+
+@pytest.mark.parametrize("hex6, colour", [
+    ("FF0000", "red"), ("F4CCCC", "red"), ("FFC7CE", "red"),
+    ("0000FF", "blue"), ("4A86E8", "blue"), ("CFE2F3", "blue"), ("C9DAF8", "blue"), ("00B0F0", "blue"), ("0070C0", "blue"),
+    ("00FF00", "green"), ("D9EAD3", "green"), ("C6EFCE", "green"), ("00B050", "green"), ("92D050", "green"),
+    ("FFFF00", "yellow"), ("FFF2CC", "yellow"), ("FFEB9C", "yellow"), ("F1C232", "yellow"),
+    ("FF9900", "other"), ("ED7D31", "other"), ("9900FF", "other"),
+    ("FFFFFF", None), ("000000", None), ("808080", None), ("F3F3F3", None), (None, None), ("xyz", None),
+])
+def test_colour_of(hex6, colour):
+    from automations import maestro
+    assert maestro.colour_of(hex6) == colour
+
+
+def test_colour_alerts(admin):
+    header = ["Trainer", "CIM", "First Name", "Last Name", "Day 3 Notes"]
+    rows = [header,
+            ["Al Bee", 1, "Blue", "Rewave", ""],      # row 2: blue fill on the row
+            ["Al Bee", 2, "Green", "Rehire", ""],     # row 3: light green on CIM
+            ["Al Bee", 3, "Yellow", "Young", ""],     # row 4: yellow fill on first name
+            ["Al Bee", 4, "Both", "Marks", ""],       # row 5: green + yellow
+            ["Al Bee", 5, "Red", "Gone", ""],         # row 6: red and blue -> removed only
+            ["Al Bee", 6, "Purple", "Mark", ""],      # row 7: other colour
+            ["Al Bee", 7, "Plain", "Person", ""],     # row 8: no colour
+            ["Al Bee", 8, "Blue", "NotesOnly", "x"]]  # row 9: blue note cell only -> no alert
+    styles = {(2, c): {"fill": "FFC9DAF8"} for c in "ABCDE"}
+    styles[(3, "B")] = {"fill": "FFD9EAD3"}
+    styles[(4, "C")] = {"fill": "FFFFFF00"}
+    styles[(5, "A")] = {"fill": "FF00B050"}
+    styles[(5, "D")] = {"fill": "FFFFF2CC"}
+    styles[(6, "A")] = {"fill": "FFFF0000"}
+    styles[(6, "C")] = {"fill": "FF4A86E8"}
+    styles[(7, "C")] = {"fill": "FF9900FF"}
+    styles[(9, "E")] = {"fill": "FF4A86E8"}
+    creds = [["O365 email", "CIM"]] + [[f"p{c}@ac.example.com", c] for c in range(1, 9)]
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (styled_xlsx(rows, styles), "t.xlsx"),
+        "credentials": (xlsx(creds), "c.xlsx"),
+    })
+    run_id = r.headers["Location"].split("run=")[1]
+    run = automations._load_run(run_id)
+    got = {a["kind"]: [p["cim"] for p in a["people"]] for a in run["alerts"]}
+    assert got == {"red": [5], "blue": [1], "green": [2, 4], "yellow": [3, 4], "other": [6]}
+    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
+    assert "7 people" in page and "Left out 1 marked in red (CIM 5)" in page
+    assert "Rewaves (blue)" in page and "Rehires (green)" in page
+    assert page.count("Check whether their Maestro account already exists.") == 2
+    assert "Under 21 (yellow)" in page and "Send their equipment without a signature requirement." in page
+    assert "Other colours" in page and "Purple Mark" in page
+    assert "Colours not checked" not in page
+
+
+def test_csv_training_roster_warns_colours_not_checked(admin):
+    csv_rows = "\n".join(",".join(str(v) for v in r) for r in TRAINING).encode()
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (io.BytesIO(csv_rows), "Training Roster.csv"),
+        "credentials": (xlsx(CREDENTIALS), "c.xlsx"),
+    })
+    run_id = r.headers["Location"].split("run=")[1]
+    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
+    assert "Onboarding file ready." in page and "Colours not checked" in page
 
 
 def test_class_csvs_zip(admin):

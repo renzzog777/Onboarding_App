@@ -922,6 +922,14 @@ textarea.markdown-editor {
 .subnav a { padding: var(--space-2) var(--space-3); text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .subnav a:hover { color: var(--text); }
 .subnav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
+.maestro-alert { border-left: 4px solid var(--border); background: var(--card-raised); border-radius: 8px; padding: var(--space-3) var(--space-4); margin: var(--space-4) 0; }
+.maestro-alert h3 { margin: 0 0 var(--space-1); font-size: 1rem; }
+.maestro-alert p { margin: 0 0 var(--space-2); }
+.maestro-alert-red { border-left-color: var(--fail); }
+.maestro-alert-blue { border-left-color: #4a86e8; }
+.maestro-alert-green { border-left-color: var(--pass); }
+.maestro-alert-yellow { border-left-color: #f1c232; }
+.maestro-alert-other, .maestro-alert-nocolour { border-left-color: var(--warn); }
 .maestro-actions { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
 .workspace-switch { text-align: center; margin: var(--space-8) auto 0; font-size: 0.9375rem; }
 .workspace-intro { text-align: center; margin: calc(-1 * var(--space-5)) auto var(--space-6); }
