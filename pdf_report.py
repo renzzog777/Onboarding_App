@@ -360,7 +360,7 @@ def generate(
             ],
             [
                 "Voice recording (counting 1-10)",
-                "Saved - see Peripherals Tests Results for playback" if headset.get("recording_path") else "Not saved",
+                "Saved - see Peripheral Test Results for playback" if headset.get("recording_path") else "Not saved",
             ],
         ]
         story.append(Spacer(1, 6))

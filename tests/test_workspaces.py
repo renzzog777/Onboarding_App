@@ -95,6 +95,6 @@ def test_databases_use_wal_and_wait_for_writers():
 def test_top_left_is_the_app_icon_linking_home(client):
     import re
     page = client.get("/tutorials").get_data(as_text=True)
-    m = re.search(r'<a class="brand" href="/"[^>]*>\s*<img src="/static/img/favicon.svg" alt="SDS IT Tools: Home"', page)
+    m = re.search(r'<a class="brand" href="/"[^>]*>\s*<img src="/static/img/logo.svg" alt="SDS IT Tools: Home"', page)
     assert m, "the top-left brand must be the app icon linking to Home"
     assert ">SDS IT Tools</a>" not in page

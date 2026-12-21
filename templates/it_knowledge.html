@@ -18,8 +18,8 @@
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Manage IT Knowledge</p>
 <div class="card">
-    <h1>Manage IT knowledge</h1>
-    <p class="muted">Documents the <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> answers from: known issues and their solutions. They are only visible in the IT Workspace, never to advisors, and separate from the advisors' Chat Bot guides.</p>
+    <h1>Manage IT Knowledge</h1>
+    <p class="muted">Documents the <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> answers from: known issues and their solutions. They are only visible in the IT Workspace, never to advisors, and separate from the Advisor Assistant's guides.</p>
 
     <form method="POST" action="{{ url_for('it_knowledge.upload') }}" enctype="multipart/form-data">{{ csrf_field() }}
         <label for="file">PDF or Markdown files</label>

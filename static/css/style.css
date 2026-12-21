@@ -297,7 +297,7 @@ input[type=file] { color: var(--muted); font: inherit; font-size: 0.9375rem; mar
     color: #e8e6e1;
     overflow-x: auto;
     white-space: pre-wrap;
-    word-break: break-all;
+    overflow-wrap: anywhere;  /* wrap long URLs/paths, but never split ordinary words */
     margin: var(--space-3) 0;
 }
 
@@ -346,6 +346,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---------- Status / feedback ---------- */
 
+.upload-ok, .error, .flash-note { max-width: none; }  /* messages span the card, not the 65ch text measure */
 .upload-ok {
     color: var(--pass);
     font-size: 0.9375rem;

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Markdown &middot; {{ resource['title'] }}{% endblock %}
 {% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('admin_resources') }}">Manage Advisors Knowledge</a> / Markdown</p>
 <div class="card">
-    <p class="hint"><a href="{{ url_for('admin_resources') }}">&larr; Manage Advisors Knowledge</a></p>
     <h1>{{ resource['title'] }}</h1>
     <p class="muted">This is the text the assistant reads for this guide, converted from
         <a href="{{ url_for('download_tutorial', resource_id=resource['id']) }}">the PDF</a>.

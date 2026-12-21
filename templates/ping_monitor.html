@@ -3,6 +3,7 @@
 {% block main_class %}container-wide{% endblock %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Ping Monitor</p>
+<h1 class="visually-hidden">Ping Monitor</h1>
 <iframe class="ping-frame" id="ping-frame" src="{{ url_for('ping_monitor.view') }}"
         title="Ping Monitor dashboard" scrolling="no"></iframe>
 <script>

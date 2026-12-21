@@ -108,7 +108,7 @@ admins can retrieve it, from History.
 ### IT Workspace (IT user accounts)
 Accessible via **IT Workspace** in the nav. Each IT person logs in with their
 own username and password; the advisors' pages (Home, Onboarding Tests,
-Chat Bot) stay open and never ask for a login.
+Advisor Assistant) stay open and never ask for a login.
 
 - **IT Users** (`/it/users`, `users.py`) — any IT user can add, edit,
   disable, remove accounts and reset passwords. Every account needs an email
