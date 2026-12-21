@@ -334,7 +334,8 @@ def generate(
         tested = keyboard.get("keys_pressed", [])
         missing = keyboard.get("missing_keys", [])
         rows = [
-            ["Keys tested", str(len(tested))],
+            *([["Keyboard layout", keyboard["layout"]]] if keyboard.get("layout") else []),
+            ["Keys tested", f"{len(tested)} of {keyboard['keys_total']}" if keyboard.get("keys_total") else str(len(tested))],
             ["Percent of layout tested", f"{keyboard.get('percent_tested', 0)}%"],
             ["Keys not tested", str(len(missing)) if missing else "None"],
         ]

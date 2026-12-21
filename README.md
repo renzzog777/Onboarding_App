@@ -62,13 +62,15 @@ walked through five tests in order:
 1. **Mouse test** — click zone detects left/right/middle clicks and scroll
    up/down. Flags an **unintended double-click** (two clicks under 60ms
    apart), which usually indicates a mouse needing repair.
-2. **Keyboard test** — an interactive on-screen ANSI keyboard layout
-   (including the numeric keypad, matching the Macally keyboards sent to
-   advisors) highlights each key as it's physically pressed. Function keys
-   (F1–F12) are intentionally excluded, since macOS commonly maps them to
-   system shortcuts (brightness, volume, Mission Control) rather than
-   passing through a plain keypress. The report explicitly lists any keys
-   that were never tested rather than just showing a percentage.
+2. **Keyboard test** — an on-screen copy of the **Macally MKEYE** (the
+   104-key keyboard sent to advisors): main keys, navigation block (PrtScn,
+   Home, End, Page Up/Down, forward Delete, arrows) and numeric keypad,
+   laid out like the real keyboard. Each key lights up as it's physically
+   pressed; 88 keys are tested. F1–F15 and Fn are drawn greyed out but not
+   tested: in the MKEYE's default mode the top row sends brightness, media
+   and volume shortcuts that macOS handles itself, and Fn never reaches the
+   browser. The report names every key that was never pressed ("Keypad 7",
+   "Right Control"...) rather than just showing a percentage.
 3. **Headset test** — plays a panned tone to each ear (Web Audio API) for
    the advisor to confirm, shows a live microphone level meter
    (`getUserMedia` + an audio analyser), and **requires** the advisor to
