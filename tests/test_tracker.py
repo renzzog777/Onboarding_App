@@ -153,6 +153,8 @@ def test_build_tracker(tmp_path):
     [dv] = ws.data_validations.dataValidation
     assert dv.formula1 == '"Pending,Done"' and str(dv.sqref) == "K2:K5"
     assert ws["B1"].font.b and ws["B1"].fill.fgColor.rgb == "FFB7B7B7"
+    assert not ws["A1"].font.b and ws["A1"].fill.fgColor.rgb == "FFB7B7B7"
+    assert {(c.font.name, c.font.sz) for r in ws.iter_rows() for c in r} == {("Arial", 10)}
 
 
 def test_build_tracker_reads_excel_and_maestro_style_credentials(tmp_path):

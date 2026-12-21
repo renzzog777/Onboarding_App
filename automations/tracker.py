@@ -18,6 +18,7 @@ layout of their example tracker, 2026-12-21):
 - Columns: (unnamed) "Kit | S/N", S/N, Kit, CIM, Name, Personal Email,
   ADusername, AD Password, O365 email, O365 Password, TDO. TDO starts as
   "Pending" with a Pending/Done drop-down. Rows sorted by Name A-Z.
+  Arial 10; grey header row, bold except the unnamed first column.
 - Values, not formulas (the example's S/N and Kit were Google Sheets
   formulas that break in Excel).
 
@@ -294,9 +295,13 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
     for p in people:
         ws.append([v if v != "" else None for v in p])
     grey = PatternFill("solid", fgColor="FFB7B7B7")
+    for row in ws.iter_rows():
+        for cell in row:
+            cell.font = Font(name="Arial", size=10)
     for cell in ws[1]:
-        cell.font = Font(bold=True)
         cell.fill = grey
+        if cell.value:  # like the example: the unnamed "Kit | S/N" header isn't bold
+            cell.font = Font(name="Arial", size=10, bold=True)
     for n, w in enumerate(WIDTHS, start=1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(n)].width = w
     dv = DataValidation(type="list", formula1='"%s"' % ",".join(TDO_CHOICES), allow_blank=True)
