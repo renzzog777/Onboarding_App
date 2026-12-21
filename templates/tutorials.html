@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Chat Bot{% endblock %}
+{% block title %}Advisor Assistant{% endblock %}
 {% block content %}
+<p class="breadcrumb"><a href="{{ url_for('index') }}">Home</a> / Advisor Assistant</p>
 <div class="card">
-    <h1>Chat Bot</h1>
+    <h1>Advisor Assistant</h1>
     <p class="muted">macOS setup guides.</p>
 
     <h2>PDF guides</h2>
@@ -24,7 +25,6 @@
     {% endif %}
 </div>
 
-{% if assistant_enabled %}
 <div class="card assistant" id="assistant">
     <h2>Ask the assistant</h2>
     <p class="muted">Answers come only from the PDF guides above, with links to the guide and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
@@ -42,5 +42,4 @@
     {% endif %}
 </div>
 <script src="{{ url_for('static', filename='js/tutorials_assistant.js') }}"></script>
-{% endif %}
 {% endblock %}

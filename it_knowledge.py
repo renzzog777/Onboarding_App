@@ -1,6 +1,6 @@
 """
 it_knowledge.py
-IT Workspace: the IT Assistant (the IT department's chat bot) and its own knowledge base.
+IT Workspace: the IT Assistant (the IT department's assistant) and its own knowledge base.
 
   /it/chat                   ask questions (answers only from IT documents)
   /it/knowledge              upload PDF or Markdown files, status, delete
@@ -109,7 +109,6 @@ def chat():
         docs=docs,
         downloads=[d for d in docs if not chatbot.is_markdown_file(d)],  # Markdown is never offered here
         indexed={i for i, d in kb.items() if d["status"] == kb_store.INDEXED},
-        assistant_enabled=chatbot.enabled(),
         assistant_ready=chatbot.ready(COL),
     )
 

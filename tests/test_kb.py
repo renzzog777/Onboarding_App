@@ -19,7 +19,6 @@ from kb_fakes import fake_embed
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("EMBED_MODEL", raising=False)
     monkeypatch.setattr(llm, "embed", fake_embed)
     for r in db.list_resources():

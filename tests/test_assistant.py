@@ -22,7 +22,7 @@ def client():
 
 @pytest.fixture(autouse=True)
 def clean_state(monkeypatch):
-    for k in ("GEMINI_API_KEY", "LLM_PROVIDER", "EMBED_MODEL"):
+    for k in ("EMBED_MODEL",):
         monkeypatch.delenv(k, raising=False)
     if os.path.exists(chatbot.RATE_DB):
         os.remove(chatbot.RATE_DB)
@@ -37,7 +37,7 @@ def clean_state(monkeypatch):
 
 
 def enable(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    """The assistant is always on (local Ollama); kept so tests read the same."""
 
 
 def add_guide(title, sections):
@@ -93,14 +93,7 @@ def answer_text(events):
 # ------------------------------------------------------------------ page
 
 
-def test_panel_hidden_when_no_model_configured(client):
-    # default provider is gemini; without its key the assistant is hidden
-    assert b'id="assistant"' not in client.get("/tutorials").data
-    assert client.post("/tutorials/assistant", json={"question": "hi"}).status_code == 404
-
-
-def test_panel_shown_for_gemini_with_key(client, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
+def test_panel_always_shown(client):
     assert b'id="assistant"' in client.get("/tutorials").data
 
 
@@ -259,16 +252,6 @@ def test_rate_limit_per_ip(client, monkeypatch):
     other = client.post("/tutorials/assistant", json={"question": "How do I hold Shift?"},
                         headers={"CF-Connecting-IP": "203.0.113.9"})
     assert other.status_code == 200
-
-
-def test_gemini_provider_uses_the_same_local_context(client, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "k")  # LLM_PROVIDER defaults to gemini
-    seed()
-    fake = FakeChat(pieces=["From Gemini."])
-    monkeypatch.setattr(llm, "chat", fake)
-    _, events = ask(client, "How do I enable Preserve Log in Safari?")
-    assert answer_text(events) == "From Gemini."
-    assert "Guide: Safari Logs" in fake.calls[0][-1]["content"]
 
 
 def test_one_source_per_guide_with_its_best_section():

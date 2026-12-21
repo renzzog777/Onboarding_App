@@ -10,7 +10,6 @@ import database as db
 
 @pytest.fixture
 def admin(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     for r in db.list_resources():
         db.delete_resource(r["id"])
     app_module.app.config["TESTING"] = True

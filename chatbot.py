@@ -7,17 +7,14 @@ Retrieval-augmented generation, all on this server:
   1. the question is embedded (EMBED_MODEL on Ollama, ai/llm.py);
   2. the closest chunks of the guides' Markdown are fetched from the local
      knowledge base (kb/, data/kb.db) - top 3-4, ~1,500 tokens at most;
-  3. the chat model (LLM_PROVIDER: the local Ollama model, or Gemini) answers
+  3. the local Ollama chat model answers
      from those chunks only, streamed to the browser;
   4. every answer cites "guide title > section" with a link to the PDF.
 The last 2 turns of the conversation are sent along for follow-ups.
 
 Originally adapted from the Chatbot_onboarding proof of concept
 (https://github.com/juandpg1205/Chatbot_onboarding), which used Gemini File
-Search; that store is no longer used.
-
-The assistant is shown when its chat model is configured: LLM_PROVIDER=ollama,
-or LLM_PROVIDER=gemini (the default) with GEMINI_API_KEY set.
+Search; that store was deleted on 2026-12-21, along with the Gemini code.
 
 Guardrails, based on the OWASP Top 10 for LLM Applications:
 - LLM01 prompt injection: restrictive system prompt; questions, history and
@@ -192,14 +189,6 @@ IT = Profile(
 )
 
 bp = Blueprint("assistant", __name__)
-
-
-def enabled():
-    try:
-        provider = llm.provider()
-    except llm.LLMError:
-        return False
-    return provider == "ollama" or bool(os.environ.get("GEMINI_API_KEY"))
 
 
 def ready(col=kb_config.TUTORIALS):
@@ -430,8 +419,6 @@ def ask():
 
 def answer(profile):
     """Validate, retrieve from profile.col only, stream the answer."""
-    if not enabled():
-        return jsonify(error="The assistant is not available."), 404
     if not request.is_json:
         return jsonify(error="Expected JSON."), 400
     if rate_limited(f"{profile.rate_key}:{client_ip()}"):

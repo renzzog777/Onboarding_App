@@ -1,27 +1,46 @@
-# IT Onboarding Tools — Onboarding Test Webapp
+# SDS IT Tools
 
-A self-service webapp for IT advisors to test the mouse, keyboard, headset,
-webcam and network connection on macOS equipment before it's handed off to
-an employee, and
-automatically generate a PDF report for IT's records. It also hosts a
-library of macOS setup tutorials (PDFs) that advisors can browse.
+A self-hosted web app for the IT department, in two parts:
 
-Built with Flask, SQLite, and vanilla JavaScript using native browser
-device APIs — no software installation required on the advisor's Mac.
+- **Advisors' pages** (open, no login): the **Onboarding Tests** that check
+  the mouse, keyboard, headset, webcam and network connection of a Mac
+  before it's handed to an employee (with an automatic PDF report for IT),
+  and the **Advisor Assistant**: macOS setup guides plus an assistant that
+  answers from them.
+- **IT Workspace** (per-person IT logins): test results, the IT Assistant,
+  the knowledge bases behind both assistants, Automations (Maestro and the
+  Alternative Tracker), Ping Monitor, Apps Version Control and IT user
+  accounts.
+
+Built with Flask, SQLite and vanilla JavaScript using native browser device
+APIs — no software installation required on the advisor's Mac. Both
+assistants run on a local model (Ollama): nothing is sent to an outside AI
+service.
+
+(The repository, service and folder are still named `Onboarding_App`.)
 
 ---
 
 ## Table of Contents
 
 - [Features](#features)
+  - [Home page](#home-page)
+  - [Onboarding testing flow](#onboarding-testing-flow)
+  - [IT Workspace](#it-workspace)
+  - [Advisor Assistant](#advisor-assistant)
+  - [IT Assistant](#it-assistant)
+  - [Automations](#automations)
+  - [Ping Monitor](#ping-monitor)
+  - [Apps Version Control](#apps-version-control)
+  - [Appearance](#appearance)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Environment Variables](#environment-variables)
 - [Local Development](#local-development)
 - [Deployment](#deployment)
-  - [Option A — Dokploy (recommended, current production setup)](#option-a--dokploy-recommended-current-production-setup)
+  - [Option A — Dokploy](#option-a--dokploy)
   - [Option B — Docker Compose + Caddy + Watchtower](#option-b--docker-compose--caddy--watchtower)
-  - [Option C — Bare-metal (systemd + Nginx)](#option-c--bare-metal-systemd--nginx)
+  - [Option C — Bare-metal (systemd) — current production setup](#option-c--bare-metal-systemd--current-production-setup)
 - [Database](#database)
 - [Security Notes](#security-notes)
 
@@ -30,8 +49,9 @@ device APIs — no software installation required on the advisor's Mac.
 ## Features
 
 ### Home page
-A dark, minimalist landing page ("IT Onboarding Tools") with two entry
-points: **Onboarding Tests** and **Tutorials**.
+A dark, minimalist landing page ("SDS IT Tools") with two entry points,
+**Onboarding Tests** and **Advisor Assistant**, and a link to the
+**IT Workspace**. Every page below a hub shows a breadcrumb back to it.
 
 ### Onboarding testing flow
 An advisor enters the employee's **full name** and **CIM number**, selects
@@ -54,7 +74,7 @@ walked through five tests in order:
    (`getUserMedia` + an audio analyser), and **requires** the advisor to
    record themselves counting from 1 to 10. The recording is saved on the
    server, tagged with the employee's name, CIM number, and session ID,
-   and is downloadable later from the admin History page — the test
+   and is downloadable later from **Peripheral Test Results** in the IT Workspace — the test
    cannot be completed without a recording.
 4. **Webcam test** — live camera preview with snapshot capture. The
    advisor **cannot continue** unless they either capture a
@@ -91,7 +111,7 @@ walked through five tests in order:
 After the network step, a **PDF report is generated automatically** and the
 result (`PASS` / `PARTIAL` / `FAIL` per section and overall) is saved.
 Advisors see their result on screen but do **not** get the PDF — only
-admins can retrieve it, from History.
+IT can retrieve it, from **Peripheral Test Results**.
 
 ### PDF report contents
 - Employee name, CIM number, session ID
@@ -105,10 +125,21 @@ admins can retrieve it, from History.
   advisor's explanation if one wasn't captured, network speeds against
   the minimums, internet provider, and connection/VPN warnings)
 
-### IT Workspace (IT user accounts)
-Accessible via **IT Workspace** in the nav. Each IT person logs in with their
-own username and password; the advisors' pages (Home, Onboarding Tests,
-Chat Bot) stay open and never ask for a login.
+### IT Workspace
+Accessible via **IT Workspace** in the nav (`/it`). Each IT person logs in
+with their own username and password; the advisors' pages (Home,
+Onboarding Tests, Advisor Assistant) stay open and never ask for a login.
+
+| Tile | What it does |
+|---|---|
+| **IT Assistant** | Ask for solutions to issues, answered from the IT knowledge base |
+| **Manage IT Knowledge** | Upload the PDF or Markdown documents the IT Assistant uses |
+| **Peripheral Test Results** | Every test session, searchable by name or CIM number, with its status, network type, PDF report and voice recording. A session can be **permanently deleted** (PDF, snapshot and recording go with it). |
+| **Manage Advisors Knowledge** | Upload and update the PDF guides the Advisor Assistant answers from |
+| **Automations** | Maestro and the Alternative Tracker (see below) |
+| **Ping Monitor** | Live network status, outages, latency charts and CSV exports |
+| **Apps Version Control** | The apps managed in Jamf: deployed versions, testing and change history |
+| **IT Users** | Who can open the IT Workspace |
 
 - **IT Users** (`/it/users`, `users.py`) — any IT user can add, edit,
   disable, remove accounts and reset passwords. Every account needs an email
@@ -125,25 +156,33 @@ Chat Bot) stay open and never ask for a login.
   `venv/bin/flask --app app users reset-password <username>` (or
   `users create <username> "<Full Name>" --email <address>`, `users list`).
 
-Pages in the IT Workspace:
+### Advisor Assistant
+The **Advisor Assistant** page (`/tutorials`) lists the uploaded PDF guides
+with thumbnails for download, and an **Ask the assistant** panel that
+answers advisors' questions using **only** those guides, citing the guide
+and section each answer used with a link to the PDF. Originally adapted
+from the [Chatbot_onboarding](https://github.com/juandpg1205/Chatbot_onboarding)
+proof of concept.
 
-- **History** — every test session, searchable by name or CIM number,
-  showing status, network type, and download links for the PDF report and
-  voice recording. Admins can **permanently delete** a session, which
-  removes its PDF, webcam snapshot, and voice recording from disk along
-  with the database record.
-- **Manage Tutorials** — upload PDF guides (with a title; PDFs only,
-  100 MB max), or delete existing ones. Thumbnails are generated
-  automatically from the first page of each PDF via `pdftoppm`
-  (poppler-utils). Generation is best-effort — a failed thumbnail never
-  blocks the upload, it just falls back to a text placeholder.
+- **How it answers:** the question is embedded, the closest 1-4 chunks
+  (~1,500 tokens at most) are given to the local model (default
+  `qwen3.5:2b` on Ollama), and the answer is streamed as it is written.
+  The last 2 turns are kept for follow-ups. On this CPU the first words
+  appear in ~15-30 s.
+- **Guardrails** (OWASP Top 10 for LLM Applications): answers only from the
+  excerpts; questions far from every guide are refused without calling the
+  model; refuses other topics and prompt-injection attempts; renders
+  answers as plain text; English only; caps usage (500 characters per
+  question, 10 questions per minute per visitor, 600 output tokens, 2
+  answers at a time - a third visitor is asked to retry).
+- **Privacy:** questions and guides never leave the server.
 
-### Knowledge base for the assistant (local)
-Every PDF uploaded in **Manage Tutorials** is also converted to Markdown
-(`pymupdf4llm`, no OCR), split by headings into ~300-400 word chunks,
-embedded with `EMBED_MODEL` on the local Ollama server and stored in
-`data/kb.db` (SQLite + `sqlite-vec`). The PDF itself is stored and
-downloaded exactly as before.
+**Knowledge base** (managed in **Manage Advisors Knowledge**): every
+uploaded PDF (100 MB max) is also converted to Markdown (`pymupdf4llm`, no
+OCR), split by headings into chunks of ~120-200 words, embedded with
+`EMBED_MODEL` on the local Ollama server and stored in `data/kb.db`
+(SQLite + `sqlite-vec`). The PDF itself is stored and downloaded as is;
+thumbnails come from its first page via `pdftoppm` (best-effort).
 
 - **Background job:** the upload returns at once; a short-lived
   `python -m kb worker` process (one at a time, file lock) does the work.
@@ -160,40 +199,106 @@ downloaded exactly as before.
   `venv/bin/python -m kb reindex-all` (`--only-missing`, `--force`) and
   `venv/bin/python -m kb status`. Worker log: `data/kb/worker.log`.
 
-### Public Tutorials page
-Advisors browse the uploaded PDF guides, each shown with its thumbnail,
-and can download them directly.
+### IT Assistant
+The IT department's own assistant (`/it/chat`, `it_knowledge.py`), with a
+separate knowledge base: documents uploaded in **Manage IT Knowledge**
+(`/it/knowledge`, PDF or Markdown up to 1 MB) live in `uploads/it_docs/` and
+`data/kb_it.db` and are never seen by the Advisor Assistant. PDFs are
+converted in the background like the guides; Markdown files are used as
+they are; either can be corrected in the Markdown editor. Answers follow
+the T3 support rules (least destructive fix first, never passwords or lock
+codes, article IDs quoted). Markdown sources are cited without a download
+link in both assistants.
 
-### Tutorials assistant (optional)
-An **Ask the assistant** panel on the Tutorials page answers advisors'
-questions using **only** the uploaded PDF guides, citing the guide and
-section each answer used with a link to download the PDF. Everything runs
-on this server: retrieval uses the local knowledge base (see above) and
-answers come from a local model on Ollama (`LLM_PROVIDER=ollama`, default
-model `qwen3.5:2b`), or from Gemini (`LLM_PROVIDER=gemini`) using the same
-local excerpts. Originally adapted from the
-[Chatbot_onboarding](https://github.com/juandpg1205/Chatbot_onboarding)
-proof of concept.
+### Automations
+Tools that build onboarding paperwork from the files IT already has
+(`/automations`, `automations/`). Each one keeps every run (its input files
+and output) under `data/automations/`, with download links and a Delete
+button: the files hold personal data and passwords, so delete runs once
+they are no longer needed. Columns are found by their header text, so
+extra or moved columns don't matter. Plain, deterministic code (no AI): the
+same inputs always give the same file.
 
-- **How it answers:** the question is embedded, the closest 1-4 chunks
-  (~1,500 tokens at most) are given to the model, and the answer is
-  streamed as it is written. The last 2 turns are kept for follow-ups.
-  On this CPU the first words appear in ~15-30 s.
-- **Guardrails** (OWASP Top 10 for LLM Applications): answers only from the
-  excerpts; questions far from every guide are refused without calling the
-  model; refuses other topics and prompt-injection attempts; renders
-  answers as plain text; English only; caps usage (500 characters per
-  question, 10 questions per minute per visitor, 600 output tokens, 2
-  answers at a time - a third visitor is asked to retry).
-- **Shown** when `LLM_PROVIDER=ollama`, or with `LLM_PROVIDER=gemini` and
-  `GEMINI_API_KEY` set.
-- **Privacy:** with Ollama, questions and guides never leave the server.
-  With Gemini, the question and the matching excerpts are sent to Google.
+**Maestro** (`/automations/maestro`, `automations/maestro.py`):
+Training Roster + Credentials Roster (Excel or CSV) → the **Onboarding
+file** (`.xlsx`) plus a ZIP with one CSV per class sheet.
+
+- Everyone on the Training Roster is included (any Status), matched to the
+  Credentials Roster on CIM for their O365 email; people only on the
+  Credentials Roster are left out. Dashes in names become spaces.
+- **Master** sheet grouped by trainer (A-Z), CIM ascending; then per
+  trainer, class sheets of up to 10 people named "*Trainer* 1 of 5", ...
+- **Colour marks** on a person's Trainer, CIM, First Name or Last Name cell
+  (fill or font, or the whole row), shown as lists on the result page when
+  the generation finishes:
+
+  | Colour | Meaning | What happens |
+  |---|---|---|
+  | Red | Remove | Left out of the Onboarding file |
+  | Blue | Rewave | Kept; alert: check whether their Maestro account already exists |
+  | Green | Rehire | Kept; same alert as rewaves |
+  | Yellow | Under 21 | Kept; alert: send their equipment without a signature requirement |
+  | Any other colour | — | Kept; listed for checking |
+
+  Colours need the Training Roster as **.xlsx**: a `.csv` has none, and
+  the page then warns that colours were not checked.
+
+**Alternative Tracker** (`/automations/tracker`, `automations/tracker.py`):
+Wave Tracker + Shipping Sheet + Credentials Roster (Excel or CSV) → the
+**Alternative Tracker** (`.xlsx`).
+
+- One row per person on the Shipping Sheet (every row with a CIM), with or
+  without a Kit #.
+- Kit and serial come from the Wave Tracker, matched on the kit number
+  (`Bar Code Split` / `Bar Code S/N`; several "Shipped" blocks side by side
+  are all read). Name and personal email come from the Shipping Sheet;
+  AD username/password and O365 email/password from the Credentials
+  Roster, matched on CIM (`NT` / `NT password` headers are accepted).
+- Columns: *Kit | S/N*, S/N, Kit, CIM, Name, Personal Email, ADusername,
+  AD Password, O365 email, O365 Password, TDO (starts as "Pending", with a
+  Pending/Done drop-down). Sorted by Name A-Z, Arial 10, grey header row,
+  values rather than formulas.
+- A **Check** line lists people without a Kit #, kits missing from the
+  Wave Tracker, people missing from the Credentials Roster, kits given to
+  two people and duplicate CIMs.
+
+### Ping Monitor
+Network monitoring merged in from the former Ping Monitor app (`pingmon/`).
+The engine (`pingmon/monitor.py`, its own systemd service) pings the
+targets in `data/ping/config.json` around the clock, sends email/Telegram
+alerts and a daily summary, and keeps the history in
+`data/ping/ping_history.db`; live status is a RAM file. The dashboard
+(`/it/ping`, read-only) shows live status, outages, latency charts and CSV
+exports. `pingmon/config.example.json` is the template for the config file
+(which holds SMTP secrets and is never committed).
+
+### Apps Version Control
+The catalog of apps managed in Jamf and their versions (`/it/apps`,
+`mac_apps.py`; entered by hand, no Jamf API connection).
+
+- **Statuses:** Testing → Approved → Deployed, plus On hold and Deprecated.
+  An app has at most one Deployed version: the one with the latest
+  deployed date stays Deployed and the previous one becomes Deprecated with
+  its "replaced on" date, which builds each app's update history.
+  **Deployed by** is required whenever a version is Deployed or gets a
+  deployed date.
+- **Timelines:** each app's updates on one date axis with a dot and label
+  per deployment (`/it/apps/<id>/timeline`), and a **Release history** of
+  every deployment by year (`/it/apps/releases`).
+- **Icons:** optional; any common image format or a macOS `.icns` is
+  trimmed and fitted to a 256×256 transparent PNG (`mac_app_icons.py`).
+- **Category:** a drop-down of presets and categories in use, with "Other"
+  for a new one.
+- **Import / Export:** Excel import with a preview before anything changes
+  (`mac_apps_import.py`; blank cells never erase data), CSV export, and an
+  activity log of every change.
 
 ### Appearance
-A dark, minimalist theme pairing **Fraunces** (serif, for headings) with
-**Inter** (sans, for body/UI), loaded from Google Fonts. A muted brass/gold
-accent color is used throughout rather than a generic bright accent.
+A dark, minimalist theme using the system font stack, with a muted
+brass/gold accent rather than a generic bright one. The same logo appears
+in the top bar and on Home (`static/img/logo.svg`); a simplified version
+(`favicon.svg`) is the browser-tab icon. The signed-in IT user's name is
+shown at the right of the top bar.
 
 ---
 
@@ -203,29 +308,41 @@ accent color is used throughout rather than a generic bright accent.
 - **Database:** SQLite (no separate database server)
 - **PDF generation:** ReportLab
 - **PDF thumbnails:** `pdftoppm` (poppler-utils)
-- **Tutorials assistant:** local RAG - Ollama (`openai` client) or Gemini (`google-genai`), SQLite + `sqlite-vec`, `pymupdf4llm`
+- **Assistants:** local RAG - Ollama (`openai` client for chat, `httpx` for
+  embeddings), SQLite + `sqlite-vec`, `pymupdf4llm`
+- **Spreadsheets (Automations, imports):** `openpyxl`
+- **Images (app icons):** Pillow
 - **Frontend:** Server-rendered Jinja2 templates, vanilla JavaScript (no
   framework, no build step), native browser APIs (`getUserMedia`,
   `MediaRecorder`, Web Audio API, Canvas)
-- **Containerization:** Docker (Python 3.12-slim base image)
+- **Containerization:** Docker (Python 3.12-slim base image), optional
 
 ---
 
 ## Project Structure
 
 ```
-app.py                  Flask routes and request handling
-database.py              SQLite persistence (sessions + tutorial resources)
-pdf_report.py            Builds the PDF report and computes pass/fail
-network_lookup.py        Public-IP owner lookup for the network test (cellular/VPN flags)
-chatbot.py               Tutorials assistant: retrieval, prompt, streamed answers
-ai/llm.py                LLM client: chat() + embed(), Ollama or Gemini via LLM_PROVIDER
-kb/                      Local knowledge base: PDF -> Markdown -> chunks -> vectors (data/kb.db)
-templates/               Jinja2 HTML pages
-static/css, static/js    Styling and per-test device logic
-reports/                 Generated PDFs, webcam snapshots, voice recordings
-data/                    SQLite database file (created at runtime)
-uploads/tutorials/       Admin-uploaded PDF tutorials + thumbnails
+app.py                  Flask routes: home, tests, Peripheral Test Results, guides, IT Workspace
+auth.py, csrf.py        IT login helpers, CSRF tokens
+users.py, mailer.py     IT user accounts; password emails (SMTP from data/ping/config.json)
+database.py             SQLite persistence (test sessions + guides)
+pdf_report.py           Builds the PDF report and computes pass/fail
+network_lookup.py       Public-IP owner lookup for the network test (cellular/VPN flags)
+chatbot.py              Both assistants: retrieval, prompt, streamed answers (ADVISOR / IT profiles)
+it_knowledge.py         IT Assistant + Manage IT Knowledge
+ai/llm.py               LLM client: chat() + embed() on the local Ollama
+kb/                     Knowledge bases: PDF -> Markdown -> chunks -> vectors (data/kb.db, data/kb_it.db)
+automations/            Automations: maestro.py (Onboarding file), tracker.py (Alternative Tracker),
+                         workbook.py (reads Excel/CSV)
+pingmon/                Ping Monitor: monitor.py (engine service), web.py (dashboard)
+mac_apps.py             Apps Version Control (+ mac_apps_import.py, mac_app_icons.py)
+templates/              Jinja2 HTML pages
+static/css, static/js   Styling and per-test device logic
+tests/                  pytest suite
+reports/                Generated PDFs, webcam snapshots, voice recordings
+data/                   SQLite databases, Automations runs, Ping Monitor config/history (runtime)
+uploads/tutorials/      Uploaded PDF guides + thumbnails
+uploads/it_docs/        Uploaded IT documents
 
 Dockerfile               Production image (Python 3.12-slim + poppler-utils)
 .dockerignore
@@ -236,8 +353,9 @@ Caddyfile                 Reverse proxy config for the docker-compose path
                            (used by the docker-compose path; not required by Dokploy,
                            which builds directly from the Dockerfile in this repo)
 
-deploy/                   Legacy bare-metal deployment files (Nginx config,
-                           systemd service) - see Option C below
+deploy/                   Bare-metal deployment files (systemd units incl. the Ping
+                           Monitor service, Nginx config) - see Option C below
+docs/                     Design notes (e.g. the move to Ollama)
 ```
 
 All three deployment paths (Dokploy, Docker Compose, bare-metal) live
@@ -251,9 +369,6 @@ hosting it — see below.
 | Variable | Required | Description |
 |---|---|---|
 | `ADMIN_PASSWORD` | Yes | First-time setup only: opens the IT Workspace while no IT user account exists, to create the first one. Without it, the app falls back to an insecure default (`changeme`) and logs a warning — never leave this unset in production. |
-| `GEMINI_API_KEY` | No | Google AI Studio API key (https://aistudio.google.com → Get API key) for the Tutorials assistant. Leave unset to hide the assistant. |
-| `GEMINI_MODEL` | No | Primary Gemini model (default `gemini-3.5-flash`); fallbacks are listed in `chatbot.py`. Change it if Google renames or retires the model. |
-| `LLM_PROVIDER` | No | `gemini` (default) or `ollama`: which chat model `ai/llm.py` uses. Embeddings always come from Ollama. |
 | `LLM_BASE_URL` | No | Ollama's OpenAI-compatible endpoint (default `http://127.0.0.1:11434/v1`). |
 | `LLM_MODEL` | No | Ollama chat model (default `qwen3.5:2b`). |
 | `EMBED_MODEL` | No | Ollama embedding model (default `qwen3-embedding:0.6b`). Changing it requires re-indexing. |
@@ -261,6 +376,7 @@ hosting it — see below.
 | `LLM_REASONING_EFFORT` | No | `none` (default) turns off Qwen "thinking", which is far too slow on CPU; `default` leaves it to the model. |
 | `LLM_MAX_TOKENS`, `LLM_TEMPERATURE`, `EMBED_TIMEOUT` | No | Answer length cap (default `600`), temperature (default `0.2`), embedding timeout in seconds (default `120`). |
 | `SESSION_COOKIE_SECURE` | No | `1` (default): the login cookie is only sent over HTTPS. Set `0` only to test over plain `http://`. |
+| `APP_DB_PATH`, `KB_DATA_DIR`, `KB_TUTORIALS_DIR`, `KB_IT_DOCS_DIR`, `MAESTRO_RUNS_DIR`, `ALT_TRACKER_RUNS_DIR`, `MAC_APP_ICONS_DIR`, `PING_DATA_DIR`, `PING_STATUS_FILE` | No | Override where data is kept (defaults under `data/` and `uploads/`). Used by the tests and for test copies; leave unset in production. |
 
 ---
 
@@ -285,7 +401,7 @@ macOS) for PDF tutorial thumbnail generation to work in development.
 
 ## Deployment
 
-### Option A — Dokploy (recommended, current production setup)
+### Option A — Dokploy
 
 [Dokploy](https://dokploy.com) is a self-hosted deployment platform
 (installed on the VPS itself) that builds directly from this repo's
@@ -343,26 +459,40 @@ checks GHCR every 5 minutes and automatically pulls + restarts the app
 container when a new image is published — so once this is running,
 updates are hands-off here too: push to GitHub, wait a few minutes, done.
 
-### Option C — Bare-metal (systemd + Nginx)
+### Option C — Bare-metal (systemd) — current production setup
 
-The original deployment path, kept in `deploy/` for reference. Runs the
-Flask app directly via a Python virtualenv + Gunicorn, managed by a
-systemd service, with Nginx as the reverse proxy/TLS terminator. See
-`deploy/README.md` for the full walkthrough. Generally more manual to
-maintain than Options A or B — recommended only if you specifically don't
-want Docker involved.
+Runs the Flask app directly from a git checkout via a Python virtualenv +
+Gunicorn (`127.0.0.1:8000`), managed by systemd, next to:
+
+- `ollama.service` — the local AI models (localhost only), needed by both
+  assistants;
+- `sds-ping-monitor.service` — the Ping Monitor engine
+  (`venv/bin/python -m pingmon.monitor`, unit file in `deploy/`). Restart it
+  after deploying changes to `pingmon/`.
+
+Production is reached through a Cloudflare tunnel; `deploy/` also has the
+original Nginx reverse proxy/TLS setup. See `deploy/README.md` for the
+walkthrough. **Deploying an update:** fast-forward the checkout, then
+`sudo systemctl restart onboarding-app.service` (back up `data/*.db` first
+when the update changes the database). Restarting stops a running
+knowledge base job; it is queued again at startup, so check nothing is
+being indexed first.
 
 ---
 
 ## Database
 
-SQLite, stored at `data/tests.db`, with two tables:
+SQLite, in `data/`:
 
-- **`sessions`** — one row per test session: employee info, timestamps,
-  network type/IP, each test's results (stored as JSON per section), the
-  overall result, and the path to the generated PDF.
-- **`resources`** — uploaded tutorials: title, type (always "pdf"), stored
-  filename, original filename, and thumbnail filename.
+- **`tests.db`** — `sessions` (one row per test session: employee info,
+  timestamps, network type/IP, each test's results as JSON, the overall
+  result and the PDF path), `resources` (uploaded guides), `it_docs` (IT
+  documents), `it_users` + `it_user_log` (IT accounts and their history),
+  and Apps Version Control's `mac_apps`, `mac_app_versions`, `mac_app_log`.
+- **`kb.db`**, **`kb_it.db`** — the two knowledge bases (documents, chunks,
+  vectors).
+- **`ping/ping_history.db`** — Ping Monitor samples and outages.
+- **`chatbot_ratelimit.db`** — the assistants' per-visitor rate limit.
 
 Schema changes are applied automatically at startup via a lightweight
 `ALTER TABLE` migration pattern — no manual migration steps are needed
@@ -377,9 +507,18 @@ workers, the knowledge base worker, the Ping Monitor service).
 ## Security Notes
 
 - Always set a real `ADMIN_PASSWORD` before deploying anywhere reachable
-  by advisors or the internet.
+  by advisors or the internet; it only matters until the first IT account
+  exists.
 - Advisors never have access to download PDF reports or voice recordings
-  directly — only admins, via the History page.
-- The IT Workspace uses per-person accounts (see IT Workspace above).
+  directly — only IT, via Peripheral Test Results.
+- The IT Workspace uses per-person accounts (see IT Workspace above);
+  everything in it, downloads included, needs the login.
 - Every form and fetch() POST carries a per-session CSRF token (`csrf.py`);
   the session cookie is `HttpOnly`, `SameSite=Lax` and `Secure`.
+- **Automations** inputs and outputs contain personal data and account
+  passwords: they stay on the server (`data/automations/`, not committed)
+  and each run can be deleted from its page.
+- Both assistants run on the local Ollama server: questions and documents
+  are never sent to an outside AI service.
+- `data/ping/config.json` holds the SMTP/Telegram secrets (mode 600, never
+  committed).

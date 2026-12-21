@@ -1,5 +1,5 @@
-"""ai/llm.py: provider switch, Ollama (OpenAI-compatible) chat + /api/embed,
-Gemini path, and clear errors when Ollama is down. No real model needed:
+"""ai/llm.py: Ollama (OpenAI-compatible) chat + /api/embed, and clear
+errors when Ollama is down. No real model needed:
 HTTP is faked with httpx.MockTransport (one test uses a closed local port)."""
 import json
 import os
@@ -10,14 +10,13 @@ from openai import OpenAI
 
 from ai import llm
 
-LLM_VARS = [k for k in llm.DEFAULTS] + ["GEMINI_API_KEY"]
+LLM_VARS = list(llm.DEFAULTS)
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     for k in LLM_VARS:
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setenv("LLM_PROVIDER", "ollama")
 
 
 def fake_openai(monkeypatch, handler):
@@ -52,20 +51,6 @@ def sse(pieces):
 
 
 MSGS = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hi"}]
-
-
-# ------------------------------------------------------------ provider
-
-
-def test_default_provider_is_gemini_so_production_is_unchanged(monkeypatch):
-    monkeypatch.delenv("LLM_PROVIDER")
-    assert llm.provider() == "gemini"
-
-
-def test_invalid_provider_is_a_clear_error(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "openai")
-    with pytest.raises(llm.LLMError, match="ollama, gemini"):
-        llm.chat(MSGS)
 
 
 def test_ollama_root_strips_v1(monkeypatch):
@@ -160,7 +145,6 @@ def echo_vectors(req):
 
 
 def test_embed_batches_in_order_via_native_api(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")  # embeddings are always Ollama
     seen = fake_http(monkeypatch, echo_vectors)
     texts = [f"chunk {i:02d}" for i in range(20)]
     vectors = llm.embed(texts)
@@ -200,70 +184,13 @@ def test_embed_count_mismatch_is_an_error(monkeypatch):
         llm.embed(["x"])
 
 
-# -------------------------------------------------------------- gemini
-
-
-class FakeGemini:
-    def __init__(self, behaviour):
-        self.behaviour = behaviour  # model -> list of texts, or an exception
-        self.calls = []
-        self.models = self
-
-    def generate_content_stream(self, model, contents, config):
-        self.calls.append((model, contents, config))
-        result = self.behaviour.get(model, ["?"])
-        if isinstance(result, Exception):
-            raise result
-        for text in result:
-            yield type("Chunk", (), {"text": text})()
-
-
-def test_gemini_path_converts_messages_and_streams(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    fake = FakeGemini({"gemini-3.5-flash": ["An", "swer"]})
-    monkeypatch.setattr(llm, "_gemini_client", lambda: fake)
-    convo = MSGS + [{"role": "assistant", "content": "Hello"}, {"role": "user", "content": "More"}]
-    assert llm.chat(convo, stream=False) == "Answer"
-    model, contents, config = fake.calls[0]
-    assert config["system_instruction"] == "Be brief."
-    assert [c["role"] for c in contents] == ["user", "model", "user"]
-
-
-def test_gemini_falls_back_when_busy(monkeypatch):
-    from google.genai import errors
-
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    busy = errors.ServerError(503, {"error": {"message": "busy", "status": "UNAVAILABLE"}})
-    fake = FakeGemini({"gemini-3.5-flash": busy, "gemini-3.6-flash": ["ok"]})
-    monkeypatch.setattr(llm, "_gemini_client", lambda: fake)
-    assert llm.chat(MSGS, stream=False) == "ok"
-    assert [c[0] for c in fake.calls] == ["gemini-3.5-flash", "gemini-3.6-flash"]
-
-
-def test_gemini_all_busy(monkeypatch):
-    from google.genai import errors
-
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    busy = errors.ServerError(503, {"error": {"message": "busy", "status": "UNAVAILABLE"}})
-    fake = FakeGemini({m: busy for m in ["gemini-3.5-flash", *llm.GEMINI_FALLBACKS]})
-    monkeypatch.setattr(llm, "_gemini_client", lambda: fake)
-    with pytest.raises(llm.LLMUnavailable, match="All Gemini models are busy"):
-        llm.chat(MSGS, stream=False)
-
-
-def test_gemini_without_key_is_clear(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    with pytest.raises(llm.LLMError, match="GEMINI_API_KEY is not set"):
-        llm.chat(MSGS, stream=False)
-
-
 # -------------------------------------------------------------- health
 
 
 def test_health_reports_down_without_raising(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9/v1")
     info = llm.health()
-    assert info["provider"] == "ollama" and info["ollama"].startswith("down")
+    assert info["chat_model"] == "qwen3.5:2b" and info["ollama"].startswith("down")
 
 
 def test_health_lists_missing_models(monkeypatch):

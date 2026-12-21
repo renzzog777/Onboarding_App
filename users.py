@@ -1,7 +1,7 @@
 """
 users.py
 IT Workspace user accounts. Only people with an account can open the IT
-Workspace; the advisors' pages (Home, Onboarding Tests, Chat Bot) stay open
+Workspace; the advisors' pages (Home, Onboarding Tests, Advisor Assistant) stay open
 to everyone and never ask for a login.
 
   /it/users                    list, add an account, recent account activity

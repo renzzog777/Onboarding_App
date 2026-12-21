@@ -5,8 +5,9 @@ Credentials Roster.
 
 Rules (worked out from the admin's 11-11-2026 CAN wave sample and the
 layout of their example tracker, 2026-12-21):
-- One row per person on the Shipping Sheet who has a CIM and a Kit #.
-  Shipping Sheet rows without a Kit # are not on the tracker.
+- One row per person on the Shipping Sheet (every row with a CIM), with or
+  without a Kit # (admin, 2026-12-21). Without one, the kit columns stay
+  blank and the summary lists them.
 - The kit's serial number comes from the Wave Tracker, matched on the kit
   number ("Bar Code Split"; the Wave Tracker may hold several
   Shipped / Bar Code Split / Bar Code S/N blocks side by side).
@@ -171,23 +172,27 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
             creds.setdefault(cim, c)
 
     people, seen = [], set()
-    no_kit_in_wave, no_creds, dupes, kit_twice = [], [], [], []
+    no_kit, no_kit_in_wave, no_creds, dupes, kit_twice = [], [], [], [], []
     used_kits = {}
     for s in shipping:
         cim = _cim(s["cim"])
-        if cim == "" or not s["kit"]:
+        if cim == "":
             continue
         if cim in seen:
             dupes.append(cim)
             continue
         seen.add(cim)
-        key = _kit_key(s["kit"])
-        if key in used_kits:
-            kit_twice.append(s["kit"])
-        used_kits[key] = cim
-        kit, sn = kits.get(key, (s["kit"], ""))
-        if key not in kits:
-            no_kit_in_wave.append(cim)
+        if s["kit"]:
+            key = _kit_key(s["kit"])
+            if key in used_kits:
+                kit_twice.append(s["kit"])
+            used_kits[key] = cim
+            kit, sn = kits.get(key, (s["kit"], ""))
+            if key not in kits:
+                no_kit_in_wave.append(cim)
+        else:
+            kit, sn = "", ""
+            no_kit.append(cim)
         c = creds.get(cim)
         if c is None:
             no_creds.append(cim)
@@ -199,7 +204,7 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
                        c.get("ad_user", ""), c.get("ad_pass", ""), c.get("o365", ""),
                        c.get("o365_pass", ""), TDO_CHOICES[0]])
     if not people:
-        raise TrackerError("Shipping Sheet: no one has both a CIM and a Kit #.")
+        raise TrackerError("Shipping Sheet: no one with a CIM found under the header row.")
     people.sort(key=lambda p: (p[4].lower(), str(p[3])))
 
     wb = openpyxl.Workbook()
@@ -228,6 +233,8 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
         return shown + (f" and {len(items) - 5} more" if len(items) > 5 else "")
 
     notes = []
+    if no_kit:
+        notes.append(f"{len(no_kit)} without a Kit # on the Shipping Sheet (CIM {few(no_kit)}): kit columns left blank")
     if no_kit_in_wave:
         notes.append(f"{len(no_kit_in_wave)} kit{'s' if len(no_kit_in_wave) > 1 else ''} not found in the Wave Tracker (CIM {few(no_kit_in_wave)}): S/N left blank")
     if no_creds:
