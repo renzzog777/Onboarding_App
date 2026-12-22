@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Reset your password{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('admin_login') }}">IT Workspace login</a> / Reset your password</p>
+<div class="card">
+    {% if step == 'start' %}
+    <h1>Forgot your password?</h1>
+    <p class="muted">Enter your username or email address. We'll email a 6-digit code to the address saved in your account.</p>
+    <form method="POST">{{ csrf_field() }}
+        <label for="account">Username or email</label>
+        <input type="text" id="account" name="account" value="{{ typed }}" required autofocus maxlength="254"
+               autocomplete="username" autocapitalize="none" spellcheck="false">
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <button type="submit">Email me a code</button>
+    </form>
+    {% elif step == 'code' %}
+    <h1>Enter your code</h1>
+    <p class="muted">If that account exists, a 6-digit code is on its way to its email address. It works for {{ minutes }} minutes, in this browser only.</p>
+    <form method="POST">{{ csrf_field() }}
+        <label for="code">6-digit code</label>
+        <input type="text" id="code" name="code" required autofocus maxlength="12"
+               inputmode="numeric" autocomplete="one-time-code">
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <button type="submit">Continue</button>
+    </form>
+    <p class="muted">No email after a few minutes? Check your spam folder, or <a href="{{ url_for('password_reset.start') }}">ask for a new code</a> with your username. Still nothing? Someone on the IT team can reset your password from IT Users.</p>
+    {% else %}
+    <h1>Choose your new password</h1>
+    <p class="muted">Account <b>{{ user.username }}</b>. Saving it logs you out of your other browsers.</p>
+    <form method="POST">{{ csrf_field() }}
+        <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+        <label for="new_password">New password <span class="muted">(at least {{ min_password }} characters)</span></label>
+        <input type="password" id="new_password" name="new_password" required autofocus minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+        <label for="confirm">Confirm new password</label>
+        <input type="password" id="confirm" name="confirm" required maxlength="200" autocomplete="new-password">
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <button type="submit">Save password</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

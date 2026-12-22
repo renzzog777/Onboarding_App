@@ -6,7 +6,7 @@
     {% if setup %}
     <p class="muted">First-time setup: no IT user accounts exist yet. Enter the IT setup password (ADMIN_PASSWORD) to create the first account. It stops working once an account exists.</p>
     {% else %}
-    <p class="muted">For the IT department. Log in with your IT Workspace account. No account, or forgot your password? Ask someone on the IT team.</p>
+    <p class="muted">For the IT department. Log in with your IT Workspace account. No account? Ask someone on the IT team.</p>
     {% endif %}
     <form method="POST">{{ csrf_field() }}
         {% if request.args.get('next') %}
@@ -22,5 +22,6 @@
         {% if error %}<p class="error">{{ error }}</p>{% endif %}
         <button type="submit">Log In</button>
     </form>
+    {% if not setup %}<p><a href="{{ url_for('password_reset.start') }}">Forgot your password?</a></p>{% endif %}
 </div>
 {% endblock %}

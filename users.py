@@ -10,6 +10,8 @@ to everyone and never ask for a login.
   /it/users/<id>/delete        remove the account
   /it/account/password         change your own password (also the forced
                                step after a reset or a new account)
+  /it/forgot-password          reset it yourself with an emailed code
+                               (password_reset.py)
 
 Every account has an email address: a generated temporary password (password
 reset, or a new account without a typed password) is emailed there through
@@ -148,6 +150,14 @@ def set_password(user, password, must_change):
             session_version=user["session_version"] + 1, failed_logins=0, locked_until="")
 
 
+def cancel_resets(user_id):
+    """Forget any reset code already emailed (password_reset.py)."""
+    conn = db.get_conn()
+    conn.execute("DELETE FROM it_password_resets WHERE user_id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+
+
 def delete_user(user_id):
     conn = db.get_conn()
     conn.execute("DELETE FROM it_users WHERE id = ?", (user_id,))
@@ -234,7 +244,7 @@ def authenticate(username, password):
         check_password_hash(_DUMMY_HASH, password)
         return None, "Incorrect username or password."
     if user["locked_until"] and user["locked_until"] > _now():
-        return None, "Too many failed attempts. Try again in a few minutes, or ask IT to reset your password."
+        return None, "Too many failed attempts. Try again in a few minutes, or use Forgot your password."
     if not check_password_hash(user["password_hash"], password):
         failed = user["failed_logins"] + 1
         locked = ""
@@ -404,6 +414,8 @@ def edit(user_id):
                     fields["session_version"] = user["session_version"] + 1  # log them out now
             if changes:
                 _update(user_id, **fields)
+                if email != user["email"]:
+                    cancel_resets(user_id)  # a code sent to the old address
                 log(actor(), username, "Edited: " + "; ".join(changes))
                 flash(f"Account {username} saved.")
             return redirect(url_for("users.index"))
