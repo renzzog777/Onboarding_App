@@ -97,6 +97,15 @@ def test_panel_always_shown(client):
     assert b'id="assistant"' in client.get("/tutorials").data
 
 
+def test_assistant_comes_before_the_guides_and_empty_log_is_hidden(client):
+    seed()
+    html = client.get("/tutorials").get_data(as_text=True)
+    assert html.index('id="assistantForm"') < html.index("<h2>PDF guides</h2>") < html.index("resource-grid")
+    assert 'id="assistantLog" aria-live="polite" hidden' in html
+    css = client.get("/static/css/style.css").get_data(as_text=True)
+    assert ".assistant-log[hidden] { display: none; }" in css
+
+
 def test_panel_waits_for_index_then_ready(client, monkeypatch):
     enable(monkeypatch)
     html = client.get("/tutorials").get_data(as_text=True)
@@ -227,19 +236,100 @@ def test_error_mid_stream_is_reported_not_leaked(client, monkeypatch):
                           "error": "The assistant is temporarily unavailable. Please try again in a moment."}
 
 
-def test_busy_when_all_answer_slots_taken(client, monkeypatch):
-    enable(monkeypatch)
+Q = "How do I hold Shift in Safe Mode?"
+
+
+def post(client, ticket=None):
+    return client.post("/tutorials/assistant", json={"question": Q, "ticket": ticket})
+
+
+@pytest.fixture
+def busy(client, monkeypatch):
+    """Both answer slots taken; the test closes them to free one."""
     seed()
     monkeypatch.setattr(llm, "chat", FakeChat())
     held = [chatbot.answer_slot() for _ in range(chatbot.MAX_CONCURRENT_ANSWERS)]
-    try:
-        assert all(held)
-        res, _ = ask(client, "How do I hold Shift in Safe Mode?")
-        assert res.status_code == 503 and "other questions" in res.get_json()["error"]
-    finally:
-        for f in held:
-            f.close()
-    assert ask(client, "How do I hold Shift in Safe Mode?")[0].status_code == 200  # slots released
+    assert all(held)
+    yield held
+    for f in held:
+        f.close()
+
+
+def test_waits_in_line_and_is_answered_in_order(client, busy):
+    a, b = post(client), post(client)
+    assert a.status_code == b.status_code == 202
+    a, b = a.get_json(), b.get_json()
+    assert (a["position"], b["position"]) == (1, 2) and b["wait_seconds"] > a["wait_seconds"]
+    assert post(client, b["ticket"]).get_json()["position"] == 2  # checking in keeps the place
+    busy[0].close()
+    assert post(client, b["ticket"]).status_code == 202  # not b's turn yet
+    assert post(client).get_json()["position"] == 3  # a newcomer can't jump the line
+    done = post(client, a["ticket"])
+    assert done.status_code == 200 and b"Shift" in done.data
+    assert post(client, b["ticket"]).status_code == 200
+
+
+def test_two_free_slots_serve_the_first_two(client, busy):
+    tickets = [post(client).get_json()["ticket"] for _ in range(3)]
+    for f in busy:
+        f.close()
+    assert post(client, tickets[2]).status_code == 202
+    assert post(client, tickets[1]).status_code == 200
+
+
+def test_closed_tab_does_not_block_but_keeps_its_place_for_a_while(client, busy, monkeypatch):
+    gone, b = post(client).get_json(), post(client).get_json()
+    now = chatbot.time.time()
+    monkeypatch.setattr(chatbot.time, "time", lambda: now + 20)
+    assert post(client, b["ticket"]).get_json()["position"] == 1
+    assert post(client, gone["ticket"]).get_json()["position"] == 1  # a slow hidden tab is still first
+    monkeypatch.setattr(chatbot.time, "time", lambda: now + 200)
+    assert not chatbot.in_line(gone["ticket"])
+
+
+def test_full_line_says_try_later(client, busy, monkeypatch):
+    monkeypatch.setattr(chatbot, "MAX_WAITING", 2)
+    first = post(client).get_json()
+    post(client)
+    res = post(client)
+    assert res.status_code == 503 and "line is full" in res.get_json()["error"]
+    assert post(client, first["ticket"]).status_code == 202
+
+
+def test_checking_in_is_not_a_new_question(client, busy):
+    ticket = post(client).get_json()["ticket"]
+    for _ in range(chatbot.RATE_LIMIT * 2):
+        assert post(client, ticket).status_code == 202
+
+
+def test_slot_released_when_nothing_is_generated(client, monkeypatch):
+    seed()
+    monkeypatch.setattr(llm, "chat", FakeChat())
+
+    def broken(*a, **kw):
+        raise RuntimeError("boom")
+
+    with monkeypatch.context() as m:
+        for replacement in (broken, lambda *a, **kw: ([], [])):
+            m.setattr(chatbot, "retrieve", replacement)
+            for _ in range(chatbot.MAX_CONCURRENT_ANSWERS + 1):
+                assert post(client).status_code in (200, 500)
+    assert post(client).status_code == 200
+
+
+def test_people_sharing_one_ip_have_their_own_limit(monkeypatch):
+    seed()
+    monkeypatch.setattr(llm, "chat", FakeChat())
+    people = [app_module.app.test_client() for _ in range(2)]
+    for i, c in enumerate(people):
+        with c.session_transaction() as s:
+            s[chatbot.csrf.SESSION_KEY] = f"person-{i}"
+    for _ in range(chatbot.RATE_LIMIT):
+        assert post(people[0]).status_code == 200
+    assert post(people[0]).status_code == 429
+    assert post(people[1]).status_code == 200
+    monkeypatch.setattr(chatbot, "IP_RATE_LIMIT", 5)
+    assert post(people[1]).status_code == 429
 
 
 def test_rate_limit_per_ip(client, monkeypatch):

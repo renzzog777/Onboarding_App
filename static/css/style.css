@@ -327,6 +327,7 @@ button, .btn {
         transform var(--dur-press) var(--ease-out),
         background-color var(--dur-fast) ease;
 }
+button[hidden], .btn[hidden] { display: none; }
 button.secondary, .btn.secondary {
     background: var(--card-raised);
     color: var(--text);
@@ -768,6 +769,8 @@ table.history-table td button { margin-top: 0; min-height: 2rem; }
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
 }
+/* Empty until the first question: display:flex above would undo `hidden`. */
+.assistant-log[hidden] { display: none; }
 .assistant-msg {
     max-width: 85%;
     padding: var(--space-3) var(--space-4);
@@ -804,6 +807,7 @@ table.history-table td button { margin-top: 0; min-height: 2rem; }
     border: 1px solid var(--border);
 }
 .assistant-msg .waiting-indicator { margin-top: 0; }
+.assistant-leave { display: block; margin-top: var(--space-3); }
 .assistant-sources {
     display: flex;
     flex-wrap: wrap;

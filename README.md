@@ -165,10 +165,10 @@ Onboarding Tests, Advisor Assistant) stay open and never ask for a login.
   `users create <username> "<Full Name>" --email <address>`, `users list`).
 
 ### Advisor Assistant
-The **Advisor Assistant** page (`/tutorials`) lists the uploaded PDF guides
-with thumbnails for download, and an **Ask the assistant** panel that
-answers advisors' questions using **only** those guides, citing the guide
-and section each answer used with a link to the PDF. Originally adapted
+The **Advisor Assistant** page (`/tutorials`) opens with the assistant,
+which answers advisors' questions using **only** the uploaded PDF guides,
+citing the guide and section each answer used with a link to the PDF. The
+guides themselves are below it, with thumbnails for download. Originally adapted
 from the [Chatbot_onboarding](https://github.com/juandpg1205/Chatbot_onboarding)
 proof of concept.
 
@@ -181,8 +181,14 @@ proof of concept.
   excerpts; questions far from every guide are refused without calling the
   model; refuses other topics and prompt-injection attempts; renders
   answers as plain text; English only; caps usage (500 characters per
-  question, 10 questions per minute per visitor, 600 output tokens, 2
-  answers at a time - a third visitor is asked to retry).
+  question, 10 questions per minute per person and 100 per internet
+  connection, 600 output tokens, 2 answers at a time).
+- **Waiting line:** when both answer slots are taken, the next people see
+  their place in line and an estimated wait, and are answered in order.
+  Up to 20 can wait (about 13 minutes); after that they are asked to try
+  later. Both assistants share the line. The page checks in every 2-10
+  seconds, so waiting doesn't tie up the server; closing the page gives up
+  the place.
 - **Privacy:** questions and guides never leave the server.
 
 **Knowledge base** (managed in **Manage Advisors Knowledge**): every

@@ -2,10 +2,24 @@
 {% block title %}Advisor Assistant{% endblock %}
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('index') }}">Home</a> / Advisor Assistant</p>
-<div class="card">
+<div class="card assistant" id="assistant">
     <h1>Advisor Assistant</h1>
-    <p class="muted">macOS setup guides.</p>
+    <p class="muted">Ask a question about setting up your Mac. Answers come only from the PDF guides below, with links to the guide and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
+    {% if assistant_ready %}
+        <div class="assistant-log" id="assistantLog" aria-live="polite" hidden></div>
+        <form class="assistant-form" id="assistantForm" data-endpoint="{{ url_for('assistant.ask') }}">
+            <label for="assistantQuestion" class="visually-hidden">Your question</label>
+            <input type="text" id="assistantQuestion" maxlength="500" autocomplete="off" required
+                   placeholder="e.g. How do I start the Mac in Safe Mode?">
+            <button type="submit" id="assistantSend">Ask</button>
+        </form>
+        <button type="button" class="secondary small-btn" id="assistantClear" hidden>New conversation</button>
+    {% else %}
+        <p class="muted">The assistant will be available once the guides have been indexed. This takes a minute or two after a guide is uploaded.</p>
+    {% endif %}
+</div>
 
+<div class="card">
     <h2>PDF guides</h2>
     {% if pdfs %}
         <div class="resource-grid">
@@ -22,23 +36,6 @@
         </div>
     {% else %}
         <p class="muted">No PDF guides uploaded yet.</p>
-    {% endif %}
-</div>
-
-<div class="card assistant" id="assistant">
-    <h2>Ask the assistant</h2>
-    <p class="muted">Answers come only from the PDF guides above, with links to the guide and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
-    {% if assistant_ready %}
-        <div class="assistant-log" id="assistantLog" aria-live="polite"></div>
-        <form class="assistant-form" id="assistantForm" data-endpoint="{{ url_for('assistant.ask') }}">
-            <label for="assistantQuestion" class="visually-hidden">Your question</label>
-            <input type="text" id="assistantQuestion" maxlength="500" autocomplete="off" required
-                   placeholder="e.g. How do I start the Mac in Safe Mode?">
-            <button type="submit" id="assistantSend">Ask</button>
-        </form>
-        <button type="button" class="secondary small-btn" id="assistantClear" hidden>New conversation</button>
-    {% else %}
-        <p class="muted">The assistant will be available once the guides have been indexed. This takes a minute or two after a guide is uploaded.</p>
     {% endif %}
 </div>
 <script src="{{ url_for('static', filename='js/tutorials_assistant.js') }}"></script>

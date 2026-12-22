@@ -6,7 +6,7 @@
     <h1>IT Assistant</h1>
     <p class="muted">Ask how to solve an issue. Answers come only from the <a href="{{ url_for('it_knowledge.manage') }}">IT knowledge base documents</a>, with links to the document and section each answer used. It remembers your last two questions, so you can ask follow-ups. Ask in English.</p>
     {% if assistant_ready %}
-        <div class="assistant-log" id="assistantLog" aria-live="polite"></div>
+        <div class="assistant-log" id="assistantLog" aria-live="polite" hidden></div>
         <form class="assistant-form" id="assistantForm" data-endpoint="{{ url_for('it_knowledge.ask') }}">
             <label for="assistantQuestion" class="visually-hidden">Your question</label>
             <input type="text" id="assistantQuestion" maxlength="500" autocomplete="off" required

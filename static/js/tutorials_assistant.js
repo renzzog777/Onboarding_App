@@ -3,6 +3,9 @@
 //   {"type":"sources","sources":[{title, section, url}]}
 //   {"type":"delta","text":"..."}      (many)
 //   {"type":"done"} | {"type":"error","error":"..."}
+// When others are being answered first, the server replies 202 instead:
+//   {"waiting":true, ticket, position, wait_seconds, check_seconds}
+// and the page asks again with the ticket until it is its turn.
 // Answers are never inserted as HTML (OWASP LLM05): the small Markdown
 // subset the model uses (**bold**, `code`, bullets) is turned into DOM
 // nodes whose text is always set as plain text.
@@ -101,6 +104,81 @@
         if (buffer.trim()) yield JSON.parse(buffer);
     }
 
+    function placeText(place) {
+        const minutes = Math.max(1, Math.round(place.wait_seconds / 60));
+        const about = `about ${minutes} minute${minutes === 1 ? "" : "s"}`;
+        return place.position === 1
+            ? `You're next in line (${about}).`
+            : `You're number ${place.position} in line (${about}).`;
+    }
+
+    // Sends the question, waiting in line if needed. Returns the final
+    // response, or null if the person left the line.
+    async function sendQuestion(question, answer, statusText) {
+        const setStatus = (text) => {
+            if (statusText.textContent !== text) statusText.textContent = text;
+        };
+        const past = history.slice(-HISTORY_MESSAGES);
+        let ticket = null;
+        let leave = null;
+        let left = false;
+        let wake = null;
+        let failures = 0;
+        for (;;) {
+            let res = null;
+            const slow = setTimeout(() => {
+                setStatus("Writing the answer (the local model can take up to half a minute)...");
+            }, 6000);
+            try {
+                res = await fetch(form.dataset.endpoint || "/tutorials/assistant", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question, history: past, ticket }),
+                });
+            } catch (err) {
+                // A brief connection drop shouldn't cost someone their place.
+                if (!ticket || ++failures > 3) throw err;
+            } finally {
+                clearTimeout(slow);
+            }
+            if (left) {
+                if (res && res.body) res.body.cancel();
+                return null;
+            }
+            let pause = 3;
+            if (res) {
+                if (res.status !== 202) {
+                    if (leave) leave.remove();
+                    return res;
+                }
+                failures = 0;
+                const place = await res.json();
+                ticket = place.ticket;
+                pause = place.check_seconds;
+                setStatus(placeText(place));
+                if (!leave) {
+                    leave = document.createElement("button");
+                    leave.type = "button";
+                    leave.className = "btn secondary small-btn assistant-leave";
+                    leave.textContent = "Leave the line";
+                    leave.addEventListener("click", () => {
+                        left = true;
+                        leave.disabled = true;
+                        if (wake) wake();
+                    });
+                    answer.appendChild(leave);
+                    scrollToEnd();
+                }
+            }
+            await new Promise((resolve) => {
+                wake = resolve;
+                setTimeout(resolve, pause * 1000);
+            });
+            wake = null;
+            if (left) return null;
+        }
+    }
+
     async function ask(question) {
         bubble("user").textContent = question;
         const answer = bubble("bot");
@@ -109,15 +187,12 @@
         let text = "";
         let sources = [];
         let failed = null;
-        const slow = setTimeout(() => {
-            statusText.textContent = "Writing the answer (the local model can take up to half a minute)...";
-        }, 6000);
         try {
-            const res = await fetch(form.dataset.endpoint || "/tutorials/assistant", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ question, history: history.slice(-HISTORY_MESSAGES) }),
-            });
+            const res = await sendQuestion(question, answer, statusText);
+            if (!res) {
+                answer.textContent = "You left the line. Ask again whenever you're ready.";
+                return;
+            }
             const type = res.headers.get("Content-Type") || "";
             if (!res.ok || !type.includes("ndjson")) {
                 const data = await res.json().catch(() => ({}));
@@ -141,7 +216,6 @@
         } catch (err) {
             failed = "Connection error. Please try again.";
         }
-        clearTimeout(slow);
         if (failed && !text) {
             answer.classList.add("error-msg");
             answer.textContent = failed;
