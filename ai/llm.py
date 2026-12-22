@@ -103,12 +103,13 @@ def _check_messages(messages):
 
 
 def _ollama_client():
-    from openai import OpenAI
+    # openai's own Timeout: its HTTP library is httpx2, which refuses httpx.Timeout.
+    from openai import OpenAI, Timeout
 
     return OpenAI(
         base_url=setting("LLM_BASE_URL"),
         api_key="ollama",  # required by the client, ignored by Ollama
-        timeout=httpx.Timeout(float(setting("LLM_TIMEOUT")), connect=CONNECT_TIMEOUT),
+        timeout=Timeout(float(setting("LLM_TIMEOUT")), connect=CONNECT_TIMEOUT),
         max_retries=0,
     )
 
