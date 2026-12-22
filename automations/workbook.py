@@ -1,5 +1,5 @@
-"""Reading spreadsheets (.xlsx/.xlsm with openpyxl, .xls with xlrd if
-installed, .csv) into plain rows."""
+"""Reading spreadsheets (.xlsx/.xlsm with openpyxl, .xls with xlrd,
+.csv) into plain rows."""
 import csv
 import os
 
@@ -24,10 +24,8 @@ def read_sheets(path):
             finally:
                 wb.close()
         if ext == "xls":
-            try:
-                import xlrd
-            except ImportError:
-                raise WorkbookError("Old .xls files are not supported yet; save it as .xlsx.")
+            import xlrd
+
             book = xlrd.open_workbook(path)
             return {s.name: [s.row_values(i) for i in range(s.nrows)] for s in book.sheets()}
         if ext == "csv":

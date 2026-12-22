@@ -9,9 +9,9 @@
     <form method="POST" action="{{ url_for('automations.maestro_run') }}" enctype="multipart/form-data">{{ csrf_field() }}
         {% for key, label in inputs %}
         <label for="{{ key }}">{{ label }}</label>
-        <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept }}">
+        <input type="file" id="{{ key }}" name="{{ key }}" accept="{{ accept[key] }}">
         {% endfor %}
-        <p class="muted hint">Excel (.xlsx, .xlsm, .xls) or .csv, up to 100 MB in total. Every file you choose is uploaded when you click the button.</p>
+        <p class="muted hint">Training Roster: Excel only (.xlsx or .xls), because a .csv loses the colour marks. Credentials Roster: Excel or .csv. Up to 100 MB in total. Every file you choose is uploaded when you click the button.</p>
         {% for message in get_flashed_messages() %}<p class="error">{{ message }}</p>{% endfor %}
         <button type="submit">Upload and generate</button>
     </form>

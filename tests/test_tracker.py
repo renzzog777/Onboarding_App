@@ -111,14 +111,13 @@ def test_build_tracker(tmp_path):
     rows = [[c.value for c in r] for r in ws.iter_rows()]
     assert rows[0] == tracker.HEADERS
     assert rows[1:] == [
-        ["4665 | SNA1", "SNA1", "4665", 10000001, "Ann Bell", "ann@example.com", "ann.bell", "pw-a1", "ann.bell@ac.example.com", "o-a1", "Pending"],
-        ["7001 | SNC3", "SNC3", "7001", 10000002, "Cy Moe", "cy@example.com", "cy.moe", "pw-c1", "cy.moe@ac.example.com", "o-c1", "Pending"],
-        [None, None, "9999", 10000004, "Lost Kit", "lost@example.com", None, None, None, None, "Pending"],
-        [None, None, None, 10000009, "No Kit", "nokit@example.com", None, None, None, None, "Pending"],
-        ["4694 | SNB2", "SNB2", "4694", 10000003, "Zed Young", "zed@example.com", "zed.young", "pw-z1", "zed.young@ac.example.com", "o-z1", "Pending"],
+        ["4665 | SNA1", "SNA1", "4665", 10000001, "Ann Bell", "ann@example.com", "ann.bell", "pw-a1", "ann.bell@ac.example.com", "o-a1"],
+        ["7001 | SNC3", "SNC3", "7001", 10000002, "Cy Moe", "cy@example.com", "cy.moe", "pw-c1", "cy.moe@ac.example.com", "o-c1"],
+        [None, None, "9999", 10000004, "Lost Kit", "lost@example.com", None, None, None, None],
+        [None, None, None, 10000009, "No Kit", "nokit@example.com", None, None, None, None],
+        ["4694 | SNB2", "SNB2", "4694", 10000003, "Zed Young", "zed@example.com", "zed.young", "pw-z1", "zed.young@ac.example.com", "o-z1"],
     ]
-    [dv] = ws.data_validations.dataValidation
-    assert dv.formula1 == '"Pending,Done"' and str(dv.sqref) == "K2:K6"
+    assert ws.max_column == 10 and not ws.data_validations.dataValidation  # no TDO
     assert ws["B1"].font.b and ws["B1"].fill.fgColor.rgb == "FFB7B7B7"
     assert not ws["A1"].font.b and ws["A1"].fill.fgColor.rgb == "FFB7B7B7"
     assert {(c.font.name, c.font.sz) for r in ws.iter_rows() for c in r} == {("Arial", 10)}

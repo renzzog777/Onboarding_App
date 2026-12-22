@@ -6,7 +6,8 @@ the admin's rules of 2026-12-01):
 - Everyone on the Training Roster is included (any Status), except people
   marked in red: a red fill or red font on their Trainer, CIM, First Name or
   Last Name cell (a whole red row counts too). Other cells, such as notes,
-  don't count. Colours need an Excel file (.xlsx/.xlsm); a .csv has none.
+  don't count. A .csv has no colours, so the page only accepts the Training
+  Roster as .xlsx or .xls.
 - The same cells' other colours (admin's rules, 2026-12-21) raise alerts on
   the run page, people still included: blue = rewave and green = rehire
   (check whether their Maestro account already exists), yellow = under 21
@@ -190,10 +191,40 @@ def is_red(hex6):
     return colour_of(hex6) == "red"
 
 
+def _xls_row_colours(path, records):
+    """_row_colours for old .xls files (openpyxl can't read them)."""
+    import xlrd
+    book = xlrd.open_workbook(path, formatting_info=True)
+
+    def colour(index):
+        rgb = book.colour_map.get(index)  # None for "automatic"
+        return colour_of("%02X%02X%02X" % rgb) if rgb else None
+
+    found = {}
+    for rec in records:
+        sheet = book.sheet_by_name(rec["_sheet"])
+        colours = set()
+        for c in rec["_cols"].values():
+            xf = book.xf_list[sheet.cell_xf_index(rec["_row"] - 1, c)]
+            fill = xf.background
+            if fill.fill_pattern:  # 0 = no fill, 1 = solid
+                colours.add(colour(fill.pattern_colour_index))
+                if fill.fill_pattern != 1:
+                    colours.add(colour(fill.background_colour_index))
+            colours.add(colour(book.font_list[xf.font_index].colour_index))
+        colours.discard(None)
+        if colours:
+            found[rec["_row"]] = colours
+    return found
+
+
 def _row_colours(path, records):
     """{Excel row number: set of colours} from the fill or font colour of the
     Trainer/CIM/name cells (a whole coloured row counts too)."""
-    if os.path.splitext(path)[1].lower() not in (".xlsx", ".xlsm") or not records:
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".xls" and records:
+        return _xls_row_colours(path, records)
+    if ext not in (".xlsx", ".xlsm") or not records:
         return {}
     wb = openpyxl.load_workbook(path)
     theme = _theme_colors(wb)
@@ -301,12 +332,6 @@ def build_onboarding(training_path, credentials_path, output_path, alerts=None):
         people.append((trainer, cim, _name(t["first"]), _name(t["last"]), email))
 
     if alerts is not None:
-        if os.path.splitext(training_path)[1].lower() not in (".xlsx", ".xlsm"):
-            alerts.append({"kind": "nocolour", "title": "Colours not checked",
-                           "action": "The Training Roster is not an Excel (.xlsx/.xlsm) file, so its red, blue, "
-                                     "yellow and green marks can't be read: nobody was removed and there are no "
-                                     "rewave, rehire or under-21 alerts. Upload it as .xlsx to check them.",
-                           "people": []})
         for key, title, action in ALERTS:
             if marked[key]:
                 alerts.append({"kind": key, "title": title, "action": action, "people": marked[key]})
