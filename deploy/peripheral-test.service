@@ -11,7 +11,7 @@ Environment="PATH=/opt/peripheral_test_app/venv/bin"
 # the /admin tutorial-upload pages. Without it, app.py falls back to the
 # insecure default "changeme" and prints a warning in the logs.
 Environment="ADMIN_PASSWORD=change-this-to-a-real-password"
-ExecStart=/opt/peripheral_test_app/venv/bin/gunicorn --workers 3 --timeout 300 --bind 127.0.0.1:8000 app:app
+ExecStart=/opt/peripheral_test_app/venv/bin/gunicorn --workers 8 --timeout 300 --bind 127.0.0.1:8000 app:app
 Restart=always
 RestartSec=3
 

@@ -126,7 +126,7 @@ SAVE_TEST_MAX_BYTES = 30 * 1024 * 1024   # whole JSON body (base64 inflates ~4/3
 SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024     # one webcam JPEG
 RECORDING_MAX_BYTES = 20 * 1024 * 1024   # one voice recording (~10+ minutes)
 MIN_FREE_DISK_BYTES = 2 * 1024 ** 3      # stop accepting media below this
-START_LIMIT = (20, 3600)                 # new test sessions per IP per hour
+START_LIMIT = (500, 3600)                # new test sessions per IP per hour (a class of 200 can share one IP)
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
 
 
