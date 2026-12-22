@@ -24,22 +24,30 @@ Guardrails, based on the OWASP Top 10 for LLM Applications:
 - LLM06 excessive agency: the model has no tools; it only sees text.
 - LLM09 misinformation: questions far from every guide are refused without
   calling the model; otherwise it may only use the supplied excerpts.
-- LLM10 unbounded consumption: question/history length, per-IP rate limit
-  (shared by all Gunicorn workers through SQLite), prompt size, output
-  tokens and concurrent answers are all capped.
+- LLM10 unbounded consumption: question/history length, rate limits per
+  person and per IP (shared by all Gunicorn workers through SQLite), prompt
+  size, output tokens, concurrent answers and the waiting line are all capped.
+
+When every answer slot is taken, questions wait in line (take_turn): the
+server replies 202 with a ticket and a position, and the page asks again
+every few seconds with that ticket. Nobody waiting holds a Gunicorn worker.
 """
 import fcntl
+import hashlib
 import json
 import os
 import queue
+import secrets
 import sqlite3
 import threading
 import time
 from dataclasses import dataclass
 
-from flask import Blueprint, Response, current_app, jsonify, request, url_for
+from flask import Blueprint, Response, current_app, jsonify, request, session, url_for
 
 from ai import llm
+import csrf
+import ready_answers
 from kb import config as kb_config
 from kb import store as kb_store
 
@@ -49,7 +57,8 @@ RATE_DB = os.path.join(DATA_DIR, "chatbot_ratelimit.db")
 MAX_QUESTION_CHARS = 500
 MAX_OUTPUT_TOKENS = 600
 RATE_LIMIT = 10  # questions...
-RATE_WINDOW = 60  # ...per this many seconds, per IP
+RATE_WINDOW = 60  # ...per this many seconds, per person (browser session)
+IP_RATE_LIMIT = 100  # questions per RATE_WINDOW per IP: a whole class can share one
 
 # Retrieval
 TOP_K = 12  # candidates fetched (chunks are ~120-200 words)
@@ -71,6 +80,13 @@ HISTORY_MESSAGE_CHARS = 800
 # At most this many answers generate at once (Ollama runs one at a time
 # anyway); keeps Gunicorn workers free for the rest of the site.
 MAX_CONCURRENT_ANSWERS = 2
+# Waiting line, shared by both assistants (they share the answer slots).
+MAX_WAITING = 20  # the last one waits ~13 minutes; beyond this, "try later"
+ANSWER_SECONDS = 40  # typical time per answer on this CPU, for the estimate
+CHECK_SECONDS = (2, 10)  # how often a waiting page asks again: first in line, far back
+CHECK_GRACE = 4  # seconds late before the people behind may go first
+TICKET_SECONDS = 90  # a page not heard from for this long loses its place
+# (browsers slow hidden tabs down to one check a minute: they keep it)
 # While the model hasn't produced anything yet (a queued question can wait
 # over a minute), send a small event this often so Cloudflare and the
 # browser never see an idle connection.
@@ -248,6 +264,87 @@ def answer_slot():
     return None
 
 
+# -------------------------------------------------------------- waiting line
+
+
+def _line_db():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    conn = sqlite3.connect(RATE_DB, timeout=5, isolation_level=None)
+    conn.execute("CREATE TABLE IF NOT EXISTS waiting (n INTEGER PRIMARY KEY AUTOINCREMENT, "
+                 "ticket TEXT NOT NULL UNIQUE, seen REAL NOT NULL, due REAL NOT NULL)")
+    return conn
+
+
+def in_line(ticket):
+    """This ticket still has its place (its question was already counted)."""
+    if not ticket:
+        return False
+    conn = _line_db()
+    try:
+        return conn.execute("SELECT 1 FROM waiting WHERE ticket = ? AND seen >= ?",
+                            (ticket, time.time() - TICKET_SECONDS)).fetchone() is not None
+    finally:
+        conn.close()
+
+
+def take_turn(ticket=None):
+    """First come, first served. Returns (slot, None) when it is this
+    question's turn, (None, place) when it has to wait, or (None, None) when
+    the line is full. Runs in one write transaction, so two workers never
+    decide at the same time."""
+    now = time.time()
+    held = []
+    conn = _line_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM waiting WHERE seen < ?", (now - TICKET_SECONDS,))
+        row = conn.execute("SELECT n FROM waiting WHERE ticket = ?", (ticket,)).fetchone() if ticket else None
+        # Only people still checking in count as ahead: a closed tab must
+        # not hold up everyone behind it.
+        (ahead,) = conn.execute("SELECT COUNT(*) FROM waiting WHERE due >= ? AND n < ?",
+                                (now, row[0] if row else 2 ** 62)).fetchone()
+        while len(held) <= ahead:  # one free slot for each person ahead, plus this one
+            slot = answer_slot()
+            if slot is None:
+                break
+            held.append(slot)
+        if len(held) > ahead:
+            if row:
+                conn.execute("DELETE FROM waiting WHERE n = ?", row)
+            conn.execute("COMMIT")
+            return held.pop(), None
+        if not row:
+            (waiting,) = conn.execute("SELECT COUNT(*) FROM waiting").fetchone()
+            if waiting >= MAX_WAITING:
+                conn.execute("COMMIT")
+                return None, None
+            ticket = secrets.token_urlsafe(16)
+            row = (conn.execute("INSERT INTO waiting (ticket, seen, due) VALUES (?, ?, ?)",
+                                (ticket, now, now)).lastrowid,)
+        check = min(CHECK_SECONDS[0] + ahead, CHECK_SECONDS[1])
+        conn.execute("UPDATE waiting SET seen = ?, due = ? WHERE n = ?",
+                     (now, now + check + CHECK_GRACE, row[0]))
+        conn.execute("COMMIT")
+        return None, {"ticket": ticket, "position": ahead + 1,
+                      "wait_seconds": (ahead + 1) * ANSWER_SECONDS, "check_seconds": check}
+    finally:
+        for slot in held:
+            slot.close()
+        conn.close()
+
+
+def too_many_questions(profile):
+    """Per person first (the browser session), then per IP: a class can
+    share one internet connection."""
+    ip = client_ip()
+    token = session.get(csrf.SESSION_KEY)
+    if not token:
+        return rate_limited(f"{profile.rate_key}:{ip}")
+    person = hashlib.sha256(token.encode()).hexdigest()[:32]
+    return (rate_limited(f"{profile.rate_key}-person:{person}")
+            or rate_limited(f"{profile.rate_key}-ip:{ip}", IP_RATE_LIMIT))
+
+
 # ----------------------------------------------------------------- retrieval
 
 
@@ -383,6 +480,15 @@ def _single(answer, sources=()):
                          _event({"type": "done"})]))
 
 
+def _ready_made(row, profile):
+    sources = []
+    if row["resource_id"] is not None:
+        sources = sources_for([{"resource_id": row["resource_id"], "title": row["guide_title"], "section": ""}], profile)
+    return _stream(iter([_event({"type": "sources", "sources": sources, "ready_made": True}),
+                         _event({"type": "delta", "text": row["answer"]}),
+                         _event({"type": "done"})]))
+
+
 _END = object()
 
 
@@ -423,10 +529,18 @@ def answer(profile):
     """Validate, retrieve from profile.col only, stream the answer."""
     if not request.is_json:
         return jsonify(error="Expected JSON."), 400
-    if rate_limited(f"{profile.rate_key}:{client_ip()}"):
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    ticket = body.get("ticket")
+    ticket = ticket if isinstance(ticket, str) and len(ticket) <= 64 else None
+    if profile is ADVISOR and isinstance(body.get("question"), str) and len(body["question"]) <= MAX_QUESTION_CHARS:
+        found = ready_answers.find(body["question"])
+        if found:  # written by IT: no model, no line, no question limit
+            return _ready_made(found, profile)
+    # Checking in from the line isn't a new question.
+    if not in_line(ticket) and too_many_questions(profile):
         return jsonify(error="Too many questions. Try again in a minute."), 429
 
-    body = request.get_json(silent=True) or {}
     question = body.get("question")
     if not isinstance(question, str) or not question.strip():
         return jsonify(error="Empty question."), 400
@@ -440,23 +554,39 @@ def answer(profile):
     log = current_app.logger
     if not ready(profile.col):
         return _single(profile.not_ready)
+
+    slot, place = take_turn(ticket)
+    if slot is None:
+        if place is None:
+            return jsonify(error="Many people are asking right now and the line is full. "
+                                 "Please try again in a few minutes."), 503
+        return jsonify(waiting=True, **place), 202
+    try:
+        return _answer_now(profile, question, history, slot, log)
+    except BaseException:
+        slot.close()
+        raise
+
+
+def _answer_now(profile, question, history, slot, log):
+    """Retrieve and stream the answer. Always releases `slot`: here when
+    there is nothing to generate, otherwise when the stream ends."""
     try:
         chunks, hits = retrieve(question, history, profile.col)
     except llm.LLMError as exc:
+        slot.close()
         log.error("Assistant retrieval failed: %s", exc)
         return jsonify(error="The assistant is temporarily unavailable. Please try again in a moment."), 503
     except Exception as exc:  # do not leak internal details to the user
+        slot.close()
         log.exception("Assistant retrieval error: %s", exc)
         return jsonify(error="Internal error while querying the assistant."), 500
 
     if not chunks:  # LLM09: nothing close enough in the guides - don't guess
+        slot.close()
         guide = closest_guide(hits)
         hint = f" The closest {'document' if profile.col == kb_config.IT else 'guide'} is “{guide}”." if guide and hits[0]["distance"] < 0.7 else ""
         return _single(profile.refusal + hint)
-
-    slot = answer_slot()
-    if slot is None:
-        return jsonify(error="The assistant is answering other questions. Please try again in a moment."), 503
 
     messages = build_messages(question, history, chunks, profile.system_prompt, profile.reminder)
     sources = sources_for(chunks, profile)

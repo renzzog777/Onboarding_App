@@ -45,6 +45,7 @@ import chatbot
 import it_knowledge
 import mac_apps
 import password_reset
+import ready_answers
 import users
 import csrf
 import pingmon.web as ping_monitor
@@ -120,13 +121,14 @@ app.register_blueprint(ping_monitor.bp)
 app.register_blueprint(mac_apps.bp)
 app.register_blueprint(users.bp)
 app.register_blueprint(password_reset.bp)
+app.register_blueprint(ready_answers.bp)
 
 # Advisor test pages need no login, so their uploads are capped.
 SAVE_TEST_MAX_BYTES = 30 * 1024 * 1024   # whole JSON body (base64 inflates ~4/3)
 SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024     # one webcam JPEG
 RECORDING_MAX_BYTES = 20 * 1024 * 1024   # one voice recording (~10+ minutes)
 MIN_FREE_DISK_BYTES = 2 * 1024 ** 3      # stop accepting media below this
-START_LIMIT = (20, 3600)                 # new test sessions per IP per hour
+START_LIMIT = (500, 3600)                # new test sessions per IP per hour (a class of 200 can share one IP)
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
 
 
@@ -498,6 +500,7 @@ def tutorials():
         "tutorials.html",
         pdfs=pdfs,
         assistant_ready=chatbot.ready(),
+        ready_questions=[r["question"] for r in ready_answers.shown()],
     )
 
 

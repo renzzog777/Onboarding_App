@@ -31,4 +31,4 @@ RUN mkdir -p data reports/snapshots reports/recordings uploads/tutorials/thumbna
 
 EXPOSE 8000
 
-CMD ["gunicorn", "--workers", "3", "--timeout", "300", "--bind", "0.0.0.0:8000", "app:app"]
+CMD ["gunicorn", "--workers", "8", "--timeout", "300", "--bind", "0.0.0.0:8000", "app:app"]

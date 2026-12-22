@@ -20,6 +20,7 @@
 <div class="card">
     <h1>Manage Advisors Knowledge</h1>
     <p class="muted">Upload macOS setup PDFs for advisors to download from the public Advisor Assistant page.</p>
+    <p><a class="btn secondary small-btn" href="{{ url_for('ready_answers.index') }}">Ready-made answers</a> <span class="muted hint">Common questions answered at once, in your own words.</span></p>
 
     <form method="POST" action="{{ url_for('upload_resource') }}" enctype="multipart/form-data">{{ csrf_field() }}
         <label for="file">PDF files</label>
