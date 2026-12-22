@@ -17,8 +17,8 @@ layout of their example tracker, 2026-12-21):
   Credentials Roster, matched on CIM (headers NT / NT password are accepted
   for ADusername / AD Password).
 - Columns: (unnamed) "Kit | S/N", S/N, Kit, CIM, Name, Personal Email,
-  ADusername, AD Password, O365 email, O365 Password, TDO. TDO starts as
-  "Pending" with a Pending/Done drop-down. Rows sorted by Name A-Z.
+  ADusername, AD Password, O365 email, O365 Password (no TDO column: admin,
+  2026-12-22). Rows sorted by Name A-Z.
   Arial 10; grey header row, bold except the unnamed first column.
 - Values, not formulas (the example's S/N and Kit were Google Sheets
   formulas that break in Excel).
@@ -49,9 +49,8 @@ INPUTS = (
     ("credentials", "Credentials Roster"),
 )
 HEADERS = [None, "S/N", "Kit", "CIM", "Name", "Personal Email ", "ADusername",
-           "AD Password", "O365 email", "O365 Password", "TDO"]
-WIDTHS = [18, 14, 8, 12, 22, 30, 22, 16, 32, 17, 10]
-TDO_CHOICES = ("Pending", "Done")
+           "AD Password", "O365 email", "O365 Password"]
+WIDTHS = [18, 14, 8, 12, 22, 30, 22, 16, 32, 17]
 
 
 def _ext(filename):
@@ -159,7 +158,6 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
     """Write the Alternative Tracker to output_path; return a one-line summary."""
     import openpyxl
     from openpyxl.styles import Font, PatternFill
-    from openpyxl.worksheet.datavalidation import DataValidation
     from .maestro import _cim
 
     kits, wave_dupes = _wave_kits(wave_path)
@@ -202,7 +200,7 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
         email = s.get("email") or c.get("personal", "")
         people.append([f"{kit} | {sn}" if sn else "", sn, kit, cim, name, email,
                        c.get("ad_user", ""), c.get("ad_pass", ""), c.get("o365", ""),
-                       c.get("o365_pass", ""), TDO_CHOICES[0]])
+                       c.get("o365_pass", "")])
     if not people:
         raise TrackerError("Shipping Sheet: no one with a CIM found under the header row.")
     people.sort(key=lambda p: (p[4].lower(), str(p[3])))
@@ -223,9 +221,6 @@ def build_tracker(wave_path, shipping_path, credentials_path, output_path):
             cell.font = Font(name="Arial", size=10, bold=True)
     for n, w in enumerate(WIDTHS, start=1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(n)].width = w
-    dv = DataValidation(type="list", formula1='"%s"' % ",".join(TDO_CHOICES), allow_blank=True)
-    dv.add(f"K2:K{len(people) + 1}")
-    ws.add_data_validation(dv)
     wb.save(output_path)
 
     def few(items):

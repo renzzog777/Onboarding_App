@@ -249,15 +249,55 @@ def test_colour_alerts(admin):
     assert "Colours not checked" not in page
 
 
-def test_csv_training_roster_warns_colours_not_checked(admin):
-    csv_rows = "\n".join(",".join(str(v) for v in r) for r in TRAINING).encode()
+@pytest.mark.parametrize("name", ["Training Roster.csv", "Training Roster.xlsm", "Training Roster"])
+def test_training_roster_must_be_excel(admin, name):
+    before = set(os.listdir(automations.RUNS_DIR)) if os.path.isdir(automations.RUNS_DIR) else set()
     r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
-        "training": (io.BytesIO(csv_rows), "Training Roster.csv"),
+        "training": (xlsx(TRAINING), name),
         "credentials": (xlsx(CREDENTIALS), "c.xlsx"),
+    }, follow_redirects=True)
+    assert b"Training Roster: use an Excel file (.xlsx or .xls)" in r.data
+    after = set(os.listdir(automations.RUNS_DIR)) if os.path.isdir(automations.RUNS_DIR) else set()
+    assert after == before
+
+
+def test_file_pickers_and_csv_credentials(admin):
+    page = admin.get("/automations/maestro").data.decode()
+    assert 'name="training" accept=".xls,.xlsx"' in page
+    assert 'name="credentials" accept=".csv,.xls,.xlsm,.xlsx"' in page
+    creds = "\n".join(",".join(str(v) for v in r) for r in CREDENTIALS).encode()
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (xlsx(TRAINING), "T.XLSX"),
+        "credentials": (io.BytesIO(creds), "c.csv"),
+    }, follow_redirects=True)
+    assert b"Onboarding file ready." in r.data
+
+
+def test_xls_training_roster_colours(admin):
+    xlwt = pytest.importorskip("xlwt")  # only needed to write the test file
+    book = xlwt.Workbook()
+    ws = book.add_sheet("Training_Roster")
+    marks = [None, "pattern: pattern solid, fore_colour red", "font: colour red",
+             "pattern: pattern solid, fore_colour light_blue",
+             "pattern: pattern solid, fore_colour bright_green",
+             "pattern: pattern solid, fore_colour yellow", None]
+    for c, h in enumerate(["Trainer", "CIM", "First Name", "Last Name", "Notes"]):
+        ws.write(0, c, h)
+    for i, mark in enumerate(marks, start=1):
+        for c, v in enumerate(["Al Bee", i, f"F{i}", f"L{i}"]):
+            ws.write(i, c, v, *([xlwt.easyxf(mark)] if mark and c == 2 else []))
+    ws.write(7, 4, "x", xlwt.easyxf("pattern: pattern solid, fore_colour red"))  # a note: ignored
+    buf = io.BytesIO()
+    book.save(buf)
+    buf.seek(0)
+    creds = [["O365 email", "CIM"]] + [[f"p{c}@ac.example.com", c] for c in range(1, 8)]
+    r = admin.post("/automations/maestro/run", content_type="multipart/form-data", data={
+        "training": (buf, "t.xls"), "credentials": (xlsx(creds), "c.xlsx"),
     })
-    run_id = r.headers["Location"].split("run=")[1]
-    page = admin.get(f"/automations/maestro?run={run_id}").data.decode()
-    assert "Onboarding file ready." in page and "Colours not checked" in page
+    run = automations._load_run(r.headers["Location"].split("run=")[1])
+    assert run["status"] == "generated" and run["message"].startswith("5 people")
+    got = {a["kind"]: [p["cim"] for p in a["people"]] for a in run["alerts"]}
+    assert got == {"red": [2, 3], "blue": [4], "green": [5], "yellow": [6]}
 
 
 def test_class_csvs_zip(admin):

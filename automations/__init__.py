@@ -4,8 +4,8 @@ Admin-only Automations module. Each automation is a section of the
 /automations hub: Maestro and the Alternative Tracker
 (automations/tracker.py).
 
-Maestro: takes the Training Roster and the Credentials Roster (Excel or CSV)
-and builds the Onboarding file (automations/maestro.py holds the rules).
+Maestro: takes the Training Roster (Excel only: its colour marks matter) and
+the Credentials Roster (Excel or CSV) and builds the Onboarding file (automations/maestro.py holds the rules).
 Every run is kept in its own folder under data/automations/maestro/<run id>/
 with the two inputs and the output. The rosters hold
 personal data, so the pages are admin-only and each run can be deleted.
@@ -44,6 +44,13 @@ INPUTS = (
     ("training", "Training Roster"),
     ("credentials", "Credentials Roster"),
 )
+# File types per input. The Training Roster's colours mean something (remove,
+# rewave, rehire, under 21) and a .csv loses them, so it must be Excel.
+INPUT_EXTENSIONS = {"training": {"xlsx", "xls"}, "credentials": ALLOWED_EXTENSIONS}
+WRONG_TYPE = {
+    "training": "use an Excel file (.xlsx or .xls). A .csv loses the colour marks.",
+    "credentials": "use an Excel (.xlsx, .xlsm, .xls) or .csv file.",
+}
 
 bp = Blueprint("automations", __name__, url_prefix="/automations")
 
@@ -97,7 +104,8 @@ def maestro_page():
     return render_template(
         "automations/maestro.html",
         inputs=INPUTS,
-        accept=",".join("." + e for e in sorted(ALLOWED_EXTENSIONS)),
+        accept={key: ",".join("." + e for e in sorted(exts))
+                for key, exts in INPUT_EXTENSIONS.items()},
         run=run,
         runs=_list_runs(),
     )
@@ -113,8 +121,8 @@ def maestro_run():
             flash(f"Choose the {label} file too. Nothing was uploaded."
                   if any(files.values()) else "Choose the Training Roster and the Credentials Roster.")
             return redirect(url_for(".maestro_page"))
-        if _ext(files[key].filename) not in ALLOWED_EXTENSIONS:
-            flash(f"{label}: use an Excel (.xlsx, .xlsm, .xls) or .csv file. Nothing was uploaded.")
+        if _ext(files[key].filename) not in INPUT_EXTENSIONS[key]:
+            flash(f"{label}: {WRONG_TYPE[key]} Nothing was uploaded.")
             return redirect(url_for(".maestro_page"))
 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"

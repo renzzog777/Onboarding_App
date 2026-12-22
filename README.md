@@ -240,8 +240,8 @@ extra or moved columns don't matter. Plain, deterministic code (no AI): the
 same inputs always give the same file.
 
 **Maestro** (`/automations/maestro`, `automations/maestro.py`):
-Training Roster + Credentials Roster (Excel or CSV) → the **Onboarding
-file** (`.xlsx`) plus a ZIP with one CSV per class sheet.
+Training Roster (Excel only) + Credentials Roster (Excel or CSV) → the
+**Onboarding file** (`.xlsx`) plus a ZIP with one CSV per class sheet.
 
 - Everyone on the Training Roster is included (any Status), matched to the
   Credentials Roster on CIM for their O365 email; people only on the
@@ -260,8 +260,8 @@ file** (`.xlsx`) plus a ZIP with one CSV per class sheet.
   | Yellow | Under 21 | Kept; alert: send their equipment without a signature requirement |
   | Any other colour | — | Kept; listed for checking |
 
-  Colours need the Training Roster as **.xlsx**: a `.csv` has none, and
-  the page then warns that colours were not checked.
+  A `.csv` has no colours, so the Training Roster is only accepted as
+  **.xlsx** or **.xls**.
 
 **Alternative Tracker** (`/automations/tracker`, `automations/tracker.py`):
 Wave Tracker + Shipping Sheet + Credentials Roster (Excel or CSV) → the
@@ -275,8 +275,7 @@ Wave Tracker + Shipping Sheet + Credentials Roster (Excel or CSV) → the
   AD username/password and O365 email/password from the Credentials
   Roster, matched on CIM (`NT` / `NT password` headers are accepted).
 - Columns: *Kit | S/N*, S/N, Kit, CIM, Name, Personal Email, ADusername,
-  AD Password, O365 email, O365 Password, TDO (starts as "Pending", with a
-  Pending/Done drop-down). Sorted by Name A-Z, Arial 10, grey header row,
+  AD Password, O365 email, O365 Password. Sorted by Name A-Z, Arial 10, grey header row,
   values rather than formulas.
 - A **Check** line lists people without a Kit #, kits missing from the
   Wave Tracker, people missing from the Credentials Roster, kits given to
