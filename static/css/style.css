@@ -807,6 +807,12 @@ table.history-table td button { margin-top: 0; min-height: 2rem; }
     border: 1px solid var(--border);
 }
 .assistant-msg .waiting-indicator { margin-top: 0; }
+.assistant-common { margin-top: var(--space-5); }
+.assistant-common h2 { margin: 0; font-size: 1rem; }
+.assistant-common .hint { margin: var(--space-1) 0 var(--space-3); }
+.assistant-common-list { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.assistant-common-list button { margin: 0; font-weight: 500; text-align: left; }
+.assistant-ready-note { display: block; margin-bottom: var(--space-2); font-size: 0.8125rem; color: var(--muted); }
 .assistant-leave { display: block; margin-top: var(--space-3); }
 .assistant-sources {
     display: flex;

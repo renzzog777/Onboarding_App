@@ -154,6 +154,17 @@ def init_db():
             tries INTEGER NOT NULL DEFAULT 0,
             verified INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS ready_answers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            question TEXT NOT NULL,
+            answer TEXT NOT NULL,
+            aliases TEXT NOT NULL DEFAULT '',   -- other ways to ask, one per line
+            resource_id INTEGER,                -- guide it comes from (may be deleted later)
+            guide_sha TEXT,                     -- that guide's PDF when last reviewed
+            enabled INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL,
+            updated_by TEXT NOT NULL DEFAULT ''
+        );
         CREATE TABLE IF NOT EXISTS it_user_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ts TEXT NOT NULL,
@@ -301,6 +312,44 @@ def list_sessions(search=None, limit=200):
 def delete_session(session_id):
     conn = get_conn()
     conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    conn.commit()
+    conn.close()
+
+
+# --- Ready-made answers of the Advisor Assistant (ready_answers.py) ---
+
+
+def list_ready_answers():
+    conn = get_conn()
+    rows = conn.execute(
+        """
+        SELECT a.*, r.title AS guide_title, r.sha256 AS guide_sha_now
+        FROM ready_answers a LEFT JOIN resources r ON r.id = a.resource_id
+        ORDER BY a.id
+        """
+    ).fetchall()
+    conn.close()
+    return rows
+
+
+def save_ready_answer(answer_id, *, question, answer, aliases, resource_id, guide_sha, enabled, updated_by):
+    values = (question, answer, aliases, resource_id, guide_sha, enabled, _now(), updated_by)
+    conn = get_conn()
+    if answer_id is None:
+        conn.execute(
+            "INSERT INTO ready_answers (question, answer, aliases, resource_id, guide_sha, enabled, updated_at, updated_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
+    else:
+        conn.execute(
+            "UPDATE ready_answers SET question = ?, answer = ?, aliases = ?, resource_id = ?, guide_sha = ?, "
+            "enabled = ?, updated_at = ?, updated_by = ? WHERE id = ?", values + (answer_id,))
+    conn.commit()
+    conn.close()
+
+
+def delete_ready_answer(answer_id):
+    conn = get_conn()
+    conn.execute("DELETE FROM ready_answers WHERE id = ?", (answer_id,))
     conn.commit()
     conn.close()
 

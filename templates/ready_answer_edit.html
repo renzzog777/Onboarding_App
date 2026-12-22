@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Edit ready-made answer{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('admin_resources') }}">Manage Advisors Knowledge</a> / <a href="{{ url_for('ready_answers.index') }}">Ready-made answers</a> / Edit</p>
+<div class="card">
+    <h1>Edit ready-made answer</h1>
+    {% if state == 'changed' %}<p class="flash-note">The guide's PDF was replaced after this answer was last saved, so advisors don't see the answer. Check it against the new guide, then save.</p>
+    {% elif state == 'deleted' %}<p class="flash-note">The guide was deleted, so advisors don't see this answer. Choose another guide or None, then save.</p>{% endif %}
+    <form method="POST">{{ csrf_field() }}
+        {% include "_ready_answer_fields.html" %}
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <button type="submit">Save</button>
+        <a class="btn secondary" href="{{ url_for('ready_answers.index') }}">Cancel</a>
+    </form>
+</div>
+{% endblock %}

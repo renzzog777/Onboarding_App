@@ -1,6 +1,6 @@
 // Tutorials assistant chat panel (see chatbot.py).
 // The answer is streamed from the server as NDJSON events:
-//   {"type":"sources","sources":[{title, section, url}]}
+//   {"type":"sources","sources":[{title, section, url}], "ready_made":true?}
 //   {"type":"delta","text":"..."}      (many)
 //   {"type":"done"} | {"type":"error","error":"..."}
 // When others are being answered first, the server replies 202 instead:
@@ -186,6 +186,7 @@
         scrollToEnd();
         let text = "";
         let sources = [];
+        let readyMade = false;
         let failed = null;
         try {
             const res = await sendQuestion(question, answer, statusText);
@@ -202,6 +203,7 @@
                 for await (const ev of events(res)) {
                     if (ev.type === "sources") {
                         sources = ev.sources || [];
+                        readyMade = Boolean(ev.ready_made);
                         statusText.textContent = "Writing the answer...";
                     } else if (ev.type === "delta") {
                         if (!text) answer.replaceChildren(body);
@@ -226,6 +228,12 @@
                 note.textContent = failed;
                 answer.appendChild(note);
             }
+            if (readyMade) {
+                const note = document.createElement("span");
+                note.className = "assistant-ready-note";
+                note.textContent = "Ready-made answer from IT";
+                answer.prepend(note);
+            }
             addSources(answer, sources);
             history.push({ role: "user", content: question }, { role: "assistant", content: text });
             history = history.slice(-HISTORY_MESSAGES);
@@ -235,19 +243,46 @@
 
     log.hidden = true;
 
-    form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const question = input.value.trim();
-        if (!question) return;
+    async function submit(question) {
+        if (!question || input.disabled) return;
         input.value = "";
+        filterCommon();
         input.disabled = send.disabled = true;
+        commonButtons.forEach((b) => { b.disabled = true; });
         try {
             await ask(question);
         } finally {
             input.disabled = send.disabled = false;
+            commonButtons.forEach((b) => { b.disabled = false; });
             input.focus();
         }
+    }
+
+    form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        return submit(input.value.trim());
     });
+
+    // Common questions: a click asks it. While typing, only the ones that
+    // share a word with the text stay; the person decides, never the page.
+    const common = document.getElementById("assistantCommon");
+    const commonButtons = common ? Array.from(common.querySelectorAll("button")) : [];
+    const FILLER = new Set(["what", "when", "where", "which", "that", "this", "with", "from", "have", "does", "should", "could", "would", "your", "need", "want", "about", "into", "please", "computer"]);
+    function wordsOf(text) {
+        return text.toLowerCase().replace(/wi-fi/g, "wifi").split(/[^a-z0-9]+/)
+            .filter((w) => w.length > 2 && !FILLER.has(w) && !["how", "the", "can", "and", "for", "mac"].includes(w));
+    }
+    function filterCommon() {
+        const typed = wordsOf(input.value);
+        const matches = commonButtons.map((b) => {
+            const words = wordsOf(b.textContent);
+            return typed.some((t) => words.some((w) => w.startsWith(t) || (w.length > 3 && t.startsWith(w))));
+        });
+        const any = matches.some(Boolean);
+        commonButtons.forEach((b, i) => { b.hidden = any && !matches[i]; });
+    }
+    commonButtons.forEach((b) => b.addEventListener("click", () => submit(b.textContent.trim())));
+    input.addEventListener("input", filterCommon);
 
     if (clear) {
         clear.addEventListener("click", () => {

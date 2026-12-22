@@ -47,6 +47,7 @@ from flask import Blueprint, Response, current_app, jsonify, request, session, u
 
 from ai import llm
 import csrf
+import ready_answers
 from kb import config as kb_config
 from kb import store as kb_store
 
@@ -479,6 +480,15 @@ def _single(answer, sources=()):
                          _event({"type": "done"})]))
 
 
+def _ready_made(row, profile):
+    sources = []
+    if row["resource_id"] is not None:
+        sources = sources_for([{"resource_id": row["resource_id"], "title": row["guide_title"], "section": ""}], profile)
+    return _stream(iter([_event({"type": "sources", "sources": sources, "ready_made": True}),
+                         _event({"type": "delta", "text": row["answer"]}),
+                         _event({"type": "done"})]))
+
+
 _END = object()
 
 
@@ -523,6 +533,10 @@ def answer(profile):
     body = body if isinstance(body, dict) else {}
     ticket = body.get("ticket")
     ticket = ticket if isinstance(ticket, str) and len(ticket) <= 64 else None
+    if profile is ADVISOR and isinstance(body.get("question"), str) and len(body["question"]) <= MAX_QUESTION_CHARS:
+        found = ready_answers.find(body["question"])
+        if found:  # written by IT: no model, no line, no question limit
+            return _ready_made(found, profile)
     # Checking in from the line isn't a new question.
     if not in_line(ticket) and too_many_questions(profile):
         return jsonify(error="Too many questions. Try again in a minute."), 429

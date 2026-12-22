@@ -189,6 +189,12 @@ proof of concept.
   later. Both assistants share the line. The page checks in every 2-10
   seconds, so waiting doesn't tie up the server; closing the page gives up
   the place.
+- **Ready-made answers** (*Manage Advisors Knowledge > Ready-made answers*,
+  `ready_answers.py`): common questions with an answer written by IT, shown
+  as buttons and answered at once without the model or the line. A typed
+  question gets one only if its meaningful words are the same as the saved
+  question's or one of its "other ways to ask". When the linked guide's PDF
+  is replaced or deleted, the answer is hidden until IT reviews it.
 - **Privacy:** questions and guides never leave the server.
 
 **Knowledge base** (managed in **Manage Advisors Knowledge**): every

@@ -14,6 +14,16 @@
             <button type="submit" id="assistantSend">Ask</button>
         </form>
         <button type="button" class="secondary small-btn" id="assistantClear" hidden>New conversation</button>
+        {% if ready_questions %}
+        <div class="assistant-common" id="assistantCommon">
+            <h2>Common questions</h2>
+            <p class="muted hint">Click one for an instant answer from IT.</p>
+            <div class="assistant-common-list">
+            {% for q in ready_questions %}<button type="button" class="secondary small-btn">{{ q }}</button>
+            {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     {% else %}
         <p class="muted">The assistant will be available once the guides have been indexed. This takes a minute or two after a guide is uploaded.</p>
     {% endif %}

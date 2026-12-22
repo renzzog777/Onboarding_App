@@ -1,0 +1,18 @@
+<label for="question">Question</label>
+<input type="text" id="question" name="question" value="{{ form.question if form }}" required maxlength="{{ max_question }}">
+<label for="answer">Answer</label>
+<textarea id="answer" name="answer" rows="9" required maxlength="{{ max_answer }}">{{ form.answer if form }}</textarea>
+<p class="muted hint">Shown exactly as written. Use **bold** for buttons and menus, and start a line with "- " for a bullet.</p>
+<label for="aliases">Other ways to ask <span class="muted">(optional, one per line)</span></label>
+<textarea id="aliases" name="aliases" rows="4">{{ form.aliases if form }}</textarea>
+<p class="muted hint">Someone who types one of these gets this answer too. Word order and capitals don't matter.</p>
+<label for="resource_id">Guide this answer comes from <span class="muted">(optional)</span></label>
+<select id="resource_id" name="resource_id">
+    <option value="">None</option>
+    {% for g in guides %}<option value="{{ g['id'] }}" {{ 'selected' if form and form.resource_id == g['id'] }}>{{ g['title'] }}</option>{% endfor %}
+</select>
+<p class="muted hint">Advisors get a link to it. If the guide's PDF is replaced or deleted, this answer is hidden until you review it.</p>
+<div class="checkbox-row">
+    <input type="checkbox" id="enabled" name="enabled" value="1" {{ 'checked' if not form or form.enabled }}>
+    <label for="enabled">Show on the Advisor Assistant page</label>
+</div>
