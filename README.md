@@ -152,6 +152,12 @@ Onboarding Tests, Advisor Assistant) stay open and never ask for a login.
   choose their own password at their next login. Disabling, resetting or removing an account logs it out
   everywhere at once. Nobody can disable or remove their own account.
   10 failed logins in a row lock the account for 15 minutes (a reset unlocks).
+- **Forgot your password?** (`/it/forgot-password`, `password_reset.py`, linked
+  from the login) — type your username or email, then the 6-digit code emailed
+  to the account's address, then a new password. A code works once, for 10
+  minutes and 5 tries, only in the browser that asked for it; at most 5 codes
+  an hour and 10 a day per account. The pages never say whether an account
+  exists; codes sent and email failures show in the IT Users activity list.
 - **First start:** while no account exists, `ADMIN_PASSWORD` opens the IT
   Workspace once to create the first account; it stops working after that.
 - **Locked out?** On the server:
@@ -326,6 +332,7 @@ shown at the right of the top bar.
 ```
 app.py                  Flask routes: home, tests, Peripheral Test Results, guides, IT Workspace
 auth.py, csrf.py        IT login helpers, CSRF tokens
+password_reset.py       Forgot your password: emailed 6-digit code
 users.py, mailer.py     IT user accounts; password emails (SMTP from data/ping/config.json)
 database.py             SQLite persistence (test sessions + guides)
 pdf_report.py           Builds the PDF report and computes pass/fail

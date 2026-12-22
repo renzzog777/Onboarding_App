@@ -145,6 +145,15 @@ def init_db():
             updated_at TEXT NOT NULL
         );
         CREATE UNIQUE INDEX IF NOT EXISTS idx_it_users_username ON it_users (username COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS it_password_resets (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER,
+            session_version INTEGER,
+            code_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            tries INTEGER NOT NULL DEFAULT 0,
+            verified INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS it_user_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ts TEXT NOT NULL,
