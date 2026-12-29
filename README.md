@@ -138,7 +138,7 @@ Onboarding Tests, Advisor Assistant) stay open and never ask for a login.
 | **Manage IT Knowledge** | Upload the PDF or Markdown documents the IT Assistant uses |
 | **Peripheral Test Results** | Every test session, searchable by name or CIM number, with its status, network type, PDF report and voice recording. A session can be **permanently deleted** (PDF, snapshot and recording go with it). |
 | **Manage Advisors Knowledge** | Upload and update the PDF guides the Advisor Assistant answers from |
-| **Automations** | Maestro and the Alternative Tracker (see below) |
+| **Automations** | Maestro, the Alternative Tracker and the Mac Lock Code (see below) |
 | **Ping Monitor** | Live network status, outages, latency charts and CSV exports |
 | **Apps Version Control** | The apps managed in Jamf: deployed versions, testing and change history |
 | **IT Users** | Who can open the IT Workspace |
@@ -281,6 +281,19 @@ Wave Tracker + Shipping Sheet + Credentials Roster (Excel or CSV) → the
   Wave Tracker, people missing from the Credentials Roster, kits given to
   two people and duplicate CIMs.
 
+**Mac Lock Code** (`/automations/lock-code`, `automations/lock_codes.py`):
+a new random 6-digit code every Monday, emailed to the IT Users selected on
+the page. IT types it as the passcode when locking a Mac in Jamf; the app does
+not connect to Jamf.
+
+- Time, time zone and on/off are set on the page. Turning it on mid-week
+  starts with the next Monday; **Create a new code** makes one at once.
+- Codes never repeat and are never deleted: a Mac stays locked with the code
+  it was locked with. They are plain text in `data/tests.db` and in the emails.
+- `sds-lock-code.timer` checks every 10 minutes: it catches up if the server
+  was off on Monday and retries failed emails (6 tries). Disabled or removed
+  accounts stop receiving it.
+
 ### Ping Monitor
 Network monitoring merged in from the former Ping Monitor app (`pingmon/`).
 The engine (`pingmon/monitor.py`, its own systemd service) pings the
@@ -353,7 +366,7 @@ it_knowledge.py         IT Assistant + Manage IT Knowledge
 ai/llm.py               LLM client: chat() + embed() on the local Ollama
 kb/                     Knowledge bases: PDF -> Markdown -> chunks -> vectors (data/kb.db, data/kb_it.db)
 automations/            Automations: maestro.py (Onboarding file), tracker.py (Alternative Tracker),
-                         workbook.py (reads Excel/CSV)
+                         workbook.py (reads Excel/CSV), lock_codes.py + lock_code_job.py (Mac Lock Code)
 pingmon/                Ping Monitor: monitor.py (engine service), web.py (dashboard)
 mac_apps.py             Apps Version Control (+ mac_apps_import.py, mac_app_icons.py)
 templates/              Jinja2 HTML pages
@@ -488,7 +501,8 @@ Gunicorn (`127.0.0.1:8000`), managed by systemd, next to:
   assistants;
 - `sds-ping-monitor.service` — the Ping Monitor engine
   (`venv/bin/python -m pingmon.monitor`, unit file in `deploy/`). Restart it
-  after deploying changes to `pingmon/`.
+  after deploying changes to `pingmon/`;
+- `sds-lock-code.timer` — the weekly Mac Lock Code (unit files in `deploy/`).
 
 Production is reached through a Cloudflare tunnel; `deploy/` also has the
 original Nginx reverse proxy/TLS setup. See `deploy/README.md` for the
@@ -508,6 +522,7 @@ SQLite, in `data/`:
   timestamps, network type/IP, each test's results as JSON, the overall
   result and the PDF path), `resources` (uploaded guides), `it_docs` (IT
   documents), `it_users` + `it_user_log` (IT accounts and their history),
+  `lock_code*` (Mac lock codes, who receives them and their emails),
   and Apps Version Control's `mac_apps`, `mac_app_versions`, `mac_app_log`.
 - **`kb.db`**, **`kb_it.db`** — the two knowledge bases (documents, chunks,
   vectors).

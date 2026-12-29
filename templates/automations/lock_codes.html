@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Mac Lock Code{% endblock %}
+{% macro delivery(emails) %}
+{% for e in emails %}
+<div>{{ e['name'] }}
+    {% if e['status'] == 'sent' %}<span class="status-pill PASS">Sent</span>
+    {% elif e['status'] == 'cancelled' %}<span class="status-pill kb-none">Not sent: account disabled</span>
+    {% elif e['status'] == 'failed' %}<span class="status-pill FAIL">Failed</span> <span class="muted">{{ e['error'] }}</span>
+    {% else %}<span class="status-pill PARTIAL">Waiting</span>{% endif %}
+</div>
+{% endfor %}
+{% endmacro %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('automations.index') }}">Automations</a> / Mac Lock Code</p>
+
+<div class="card">
+    <h1>Mac Lock Code</h1>
+    <p class="muted">A new 6-digit code every Monday, emailed to the IT members you select. Type it as the passcode when you lock a Mac in Jamf; this page does not change anything in Jamf.</p>
+    {% for category, message in get_flashed_messages(with_categories=true) %}<p class="{{ 'upload-ok' if category == 'ok' else 'error' }}">{{ message }}</p>{% endfor %}
+    {% if codes %}
+    {% set current = codes[0] %}
+    <h2>Current code</h2>
+    <details><summary>Show the code</summary><p><strong><code>{{ current['code'] }}</code></strong></p></details>
+    <p class="hint">Created {{ current['created_at'][:16].replace('T', ' ') }} UTC by {{ current['created_by'] }}.</p>
+    {{ delivery(current['emails']) }}
+    {% else %}
+    <p>No code yet.</p>
+    {% endif %}
+    <form method="POST" action="{{ url_for('automations.lock_codes_new') }}" onsubmit="return confirm('Create a new code now and email it to the selected people?');">{{ csrf_field() }}
+        <button type="submit" class="secondary"{% if not ready %} disabled{% endif %}>Create a new code and email it now</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Monday email</h2>
+    {% if next_send %}
+    <p class="upload-ok">On. Next code: {{ next_send.strftime('%A, %B %d, %Y at %H:%M') }} ({{ timezones[conf['timezone']] }}).</p>
+    {% if not ready %}<p class="error">Nobody selected can receive it, so no code will be created. Select someone below.</p>{% endif %}
+    {% else %}
+    <p class="muted">Off. No code is created or sent automatically.</p>
+    {% endif %}
+    <form method="POST" action="{{ url_for('automations.lock_codes_save') }}">{{ csrf_field() }}
+        <h3>Who receives it</h3>
+        {% for p in people %}
+        <div class="checkbox-row">
+            <input type="checkbox" id="person-{{ p['id'] }}" name="user" value="{{ p['id'] }}"{% if p['picked'] and p['can_receive'] %} checked{% endif %}{% if not p['can_receive'] %} disabled{% endif %}>
+            <label for="person-{{ p['id'] }}">{{ p['full_name'] or p['username'] }} <span class="muted">{{ p['email'] or 'no email address' }}{% if not p['active'] %} (account disabled){% endif %}</span></label>
+        </div>
+        {% endfor %}
+        <p class="muted hint">The list is <a href="{{ url_for('users.index') }}">IT Users</a>: add someone there to see them here.</p>
+        <div class="form-grid">
+            <div><label for="send_time">Time on Mondays</label>
+                <input type="time" id="send_time" name="send_time" value="{{ conf['send_time'] }}" required></div>
+            <div><label for="timezone">Time zone</label>
+                <select id="timezone" name="timezone">{% for value, label in timezones.items() %}<option value="{{ value }}"{% if value == conf['timezone'] %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="checkbox-row">
+            <input type="checkbox" id="enabled" name="enabled" value="1"{% if conf['enabled'] %} checked{% endif %}>
+            <label for="enabled">Send a new code every Monday</label>
+        </div>
+        <button type="submit">Save</button>
+    </form>
+</div>
+
+{% if codes|length > 1 %}
+<div class="card">
+    <h2>Earlier codes</h2>
+    <p class="muted hint">A Mac stays locked with the code it was locked with, so these are kept.</p>
+    <details><summary>Show earlier codes</summary>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>Created (UTC)</th><th>Code</th><th>By</th><th>Emailed to</th></tr></thead>
+        <tbody>
+        {% for c in codes[1:] %}
+        <tr><td>{{ c['created_at'][:16].replace('T', ' ') }}</td><td><code>{{ c['code'] }}</code></td><td>{{ c['created_by'] }}</td><td>{{ delivery(c['emails']) }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    </details>
+</div>
+{% endif %}
+{% endblock %}

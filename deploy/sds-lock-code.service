@@ -1,0 +1,15 @@
+# Emails the weekly Mac lock code of SDS IT Tools when it is due.
+# Started by sds-lock-code.timer. Install:
+#   sudo cp deploy/sds-lock-code.service deploy/sds-lock-code.timer /etc/systemd/system/ &&
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sds-lock-code.timer
+[Unit]
+Description=SDS IT Tools - weekly Mac lock code
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/apps/Onboarding_App
+ExecStart=/home/ubuntu/apps/Onboarding_App/venv/bin/python -m automations.lock_code_job
+TimeoutStartSec=600
