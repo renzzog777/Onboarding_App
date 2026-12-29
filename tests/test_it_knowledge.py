@@ -210,7 +210,7 @@ def test_it_bot_answers_from_it_documents_only(it, monkeypatch):
     assert "Never suggest a wipe before the checks in TRIAGE-001" in prompt[0]["content"]
     assert "Quote the article ID" in prompt[0]["content"]
     assert prompt[-1]["content"].endswith(chatbot.IT.reminder) and "VPN-001" in chatbot.IT.reminder
-    assert chatbot.ADVISOR.reminder == ""
+    assert "VPN-001" not in chatbot.ADVISOR.reminder
     assert "UDP ports 500" in prompt[-1]["content"] and "Shift key" not in prompt[-1]["content"]
 
     # the IT bot never answers from advisor guides

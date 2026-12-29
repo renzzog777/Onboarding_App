@@ -1,6 +1,7 @@
 // Tutorials assistant chat panel (see chatbot.py).
 // The answer is streamed from the server as NDJSON events:
 //   {"type":"sources","sources":[{title, section, url}], "ready_made":true?}
+//       (sent again, empty, after a refusal: the last one received counts)
 //   {"type":"delta","text":"..."}      (many)
 //   {"type":"done"} | {"type":"error","error":"..."}
 // When others are being answered first, the server replies 202 instead:
