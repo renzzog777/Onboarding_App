@@ -416,7 +416,7 @@ def fill_missing_advisors(conn, import_id):
     return filled
 
 
-def import_files(sources, columns, imported_by, replace=False, progress=lambda done, total: None):
+def import_files(sources, columns, imported_by, progress=lambda done, total: None):
     """Save every row, in one transaction: all of it or nothing.
 
     A ticket that's already saved (same number) is updated. Rows of this
@@ -440,9 +440,6 @@ def import_files(sources, columns, imported_by, replace=False, progress=lambda d
     seen_rows, per_number = set(), {}
     with closing(connect()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        if replace:
-            conn.execute("DELETE FROM tickets")
-            conn.execute("DELETE FROM imports")
         import_id = conn.execute(
             "INSERT INTO imports (files, imported_at, imported_by) VALUES (?, ?, ?)",
             (", ".join(s.name for s in sources), datetime.now(timezone.utc).isoformat(timespec="seconds"), imported_by),

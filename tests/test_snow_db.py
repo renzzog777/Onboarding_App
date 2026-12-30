@@ -150,13 +150,14 @@ def test_guess_servicenow_field_names_and_split_names():
     assert (g["advisor"], g["advisor_last"]) == ("First name", "Last name")
 
 
-def test_upload_again_updates_and_replace_starts_over(client):
+def test_upload_again_updates_and_never_deletes(client):
     load(client, ("t.csv", CSV))
     s = load(client, ("new.csv", "Number,Caller,Short description\nINC001,Jose Perez,Fixed printer\nINC009,Zed,Other\n"))
     assert (s["added"], s["updated"]) == (1, 1)
     assert numbers(issue="vpn") == [] and numbers(issue="printer") == ["INC001"]
-    load(client, ("t.csv", CSV), replace="1")
-    assert store.ticket_count() == 3 and len(store.list_imports()) == 1
+    load(client, ("t.csv", CSV), replace="1")  # the old checkbox, from a page still open
+    assert store.ticket_count() == 4 and len(store.list_imports()) == 3
+    assert 'name="replace"' not in client.get("/it/snow-db").data.decode()
 
 
 def test_rows_sharing_a_number_are_all_kept(client):
@@ -193,7 +194,7 @@ def test_files_that_cant_be_used(client, name, data, why):
 
 def test_failed_import_saves_nothing_and_restart_is_reported(client, monkeypatch):
     load(client, ("t.csv", CSV))
-    assert load(client, ("e.csv", "Number,Caller\n"), replace="1")["state"] == "failed"
+    assert load(client, ("e.csv", "Number,Caller\n"))["state"] == "failed"
     assert store.ticket_count() == 3
     monkeypatch.setattr(snow_db, "_run_in_background", lambda work, folder, lock, *a: lock.close())
     assert "restarted" in load(client, ("t.csv", CSV))["error"]

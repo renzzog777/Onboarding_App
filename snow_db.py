@@ -156,7 +156,7 @@ def upload():
             raise store.CsvProblem("Another import is running. Try again when it finishes.")
         _write_json(folder, "status.json", {"state": "running", "done": 0, "total": 0})
         who = session.get("user_full_name") or session.get("username") or ""
-        _run_in_background(_import, folder, lock, sources, who, request.form.get("replace") == "1")
+        _run_in_background(_import, folder, lock, sources, who)
     except Exception as e:
         if lock:
             lock.close()
@@ -171,7 +171,7 @@ def _run_in_background(work, *args):
     threading.Thread(target=work, args=args, daemon=True).start()
 
 
-def _import(folder, lock, sources, who, replace):
+def _import(folder, lock, sources, who):
     def progress(done, total):
         _write_json(folder, "status.json", {"state": "running", "done": done, "total": total})
 
@@ -179,7 +179,7 @@ def _import(folder, lock, sources, who, replace):
         try:
             columns = store.guess_columns(store.all_headers(sources))
             result = {"state": "done", "columns": columns,
-                      **store.import_files(sources, columns, who, replace, progress)}
+                      **store.import_files(sources, columns, who, progress)}
         except store.CsvProblem as e:
             result = {"state": "failed", "error": str(e)}
         except Exception:

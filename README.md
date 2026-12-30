@@ -275,8 +275,7 @@ has a value.
   opened the ticket for the advisor the name can be wrong, so include the
   caller's name in the export when possible.
 - Uploads are listed with who made them, and each can be deleted together
-  with its tickets. A checkbox deletes everything already saved before
-  importing.
+  with its tickets.
 
 ### Automations
 Routine IT work done by the app (`/automations`, `automations/`): two tools

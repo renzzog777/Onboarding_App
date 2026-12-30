@@ -69,12 +69,6 @@
         <label for="file">CSV files</label>
         <input type="file" id="file" name="file" accept=".csv,.zip,text/csv,application/zip" multiple required>
         <p class="muted hint">One or more .csv files with column names in the first row, up to 100 MB in total. For a bigger database, compress the CSV into a .zip. Everything in the file is imported. Tickets already here with the same number are updated.</p>
-        {% if total %}
-        <div class="checkbox-row">
-            <input type="checkbox" id="replace" name="replace" value="1">
-            <label for="replace">Delete the {{ '{:,}'.format(total) }} ticket{{ '' if total == 1 else 's' }} already in SNOW DB first</label>
-        </div>
-        {% endif %}
         <p class="error" id="snowTooLarge" hidden>{{ too_large }}</p>
         <button type="submit">Upload and import</button>
     </form>
