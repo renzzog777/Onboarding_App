@@ -116,6 +116,14 @@ T4,333,odd login,12345678,Tess Tech,
         assert [r[0] for r in conn.execute("SELECT advisor FROM tickets ORDER BY number")] == ["Anna Smith"] * 2 + ["", ""]
 
 
+@pytest.mark.parametrize("header", ["assigned_to", "Assigned to", "Technician"])
+def test_results_show_the_technician(client, header):
+    load(client, ("t.csv", f"Number,Caller,Issue,{header}\nT1,Ann,vpn,Tess Tech\nT2,Bob,vpn,\n"))
+    assert {t["number"]: t["technician"] for t in store.search(issue="vpn")[1]} == {"T1": "Tess Tech", "T2": ""}
+    page = client.get("/it/snow-db?issue=vpn").data.decode()
+    assert "<th>Technician</th>" in page and "<td>Tess Tech</td>" in page
+
+
 def test_a_file_with_unknown_columns_is_still_searchable(client):
     load(client, ("t.csv", "Aaa,Bbb,Ccc\nJosé Pérez,12345,vpn down\n"))
     for q in ({"advisor": "perez"}, {"cim": "12345"}, {"issue": "vpn"}):

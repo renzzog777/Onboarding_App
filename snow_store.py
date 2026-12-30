@@ -53,6 +53,7 @@ ROLES = {
 }
 SEARCHABLE = ("advisor", "cim", "issue")
 CREATED_BY, ASSIGNED_TO = "sys_created_by", "assigned_to"  # see fill_missing_advisors()
+TECHNICIAN = ("assigned to", "assigned to name", "technician", "assignee")  # header names, compared like ROLES
 
 
 class CsvProblem(Exception):
@@ -170,6 +171,12 @@ def _match(columns, text):
     return "{%s} : (%s)" % (columns, " AND ".join(f'"{w}"*' for w in _words(text)))
 
 
+def technician(data):
+    """Who a ticket was assigned to, from its columns ({column: value})."""
+    plain = {" ".join(_words(h.lower())): v for h, v in data.items()}
+    return next((plain[n] for n in TECHNICIAN if n in plain), "")
+
+
 def search(advisor="", cim="", issue="", page=1, per_page=50):
     """(total, rows). The criteria given are combined; none = every ticket.
     A CIM is also found when it's only mentioned in a ticket's text; tickets
@@ -197,11 +204,16 @@ def search(advisor="", cim="", issue="", page=1, per_page=50):
     with closing(connect()) as conn:
         total = conn.execute(f"SELECT COUNT(*) FROM tickets t{clause}", args).fetchone()[0]
         rows = conn.execute(
-            f"""SELECT t.id, t.number, t.advisor, t.cim, t.issue, t.status, t.opened
+            f"""SELECT t.id, t.number, t.advisor, t.cim, t.issue, t.status, t.opened, t.data
                 FROM tickets t{clause} ORDER BY {order}t.opened_iso DESC, t.id DESC LIMIT ? OFFSET ?""",
             args + order_args + [per_page, (page - 1) * per_page],
         ).fetchall()
-    return total, rows
+    tickets = []
+    for row in rows:
+        t = dict(row)
+        t["technician"] = technician(json.loads(t.pop("data")))
+        tickets.append(t)
+    return total, tickets
 
 
 # ----------------------------------------------------------- reading CSVs

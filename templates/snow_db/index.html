@@ -34,7 +34,7 @@
     {% if tickets %}
     <div class="table-scroll">
     <table class="history-table">
-        <thead><tr><th>Ticket</th><th>Opened</th><th>Advisor</th><th>CIM</th><th>Issue</th><th>Status</th></tr></thead>
+        <thead><tr><th>Ticket</th><th>Opened</th><th>Advisor</th><th>CIM</th><th>Issue</th><th>Technician</th><th>Status</th></tr></thead>
         <tbody>
         {% for t in tickets %}
             <tr>
@@ -43,6 +43,7 @@
                 <td>{{ t['advisor'] or '—' }}</td>
                 <td>{{ t['cim'] or '—' }}</td>
                 <td>{{ t['issue']|truncate(160) or '—' }}</td>
+                <td>{{ t['technician'] or '—' }}</td>
                 <td>{{ t['status'] or '—' }}</td>
             </tr>
         {% endfor %}
