@@ -6,13 +6,13 @@
 {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 
 <div class="home-menu workspace-grid">
-    <a class="home-tile" href="{{ url_for('it_knowledge.chat') }}">
+    <a class="home-tile" href="{{ url_for('it_knowledge.assistant') }}">
         <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M8 10h32v22H22l-9 7v-7H8V10Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
             <path d="M16 19h16M16 25h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
         <span class="home-tile-label">IT Assistant</span>
-        <span class="home-tile-desc">Ask for solutions to issues, answered from the IT knowledge base</span>
+        <span class="home-tile-desc">Chat with the IT knowledge base, and SNOW DB, the old ticketing system's tickets</span>
     </a>
 
     <a class="home-tile" href="{{ url_for('it_knowledge.manage') }}">

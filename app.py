@@ -46,6 +46,8 @@ import it_knowledge
 import mac_apps
 import password_reset
 import ready_answers
+import snow_db
+import snow_store
 import users
 import csrf
 import pingmon.web as ping_monitor
@@ -109,6 +111,7 @@ app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100MB, for PDF uploads
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 db.init_db()
+snow_store.init_db()
 os.makedirs(SNAPSHOT_DIR, exist_ok=True)
 os.makedirs(RECORDINGS_DIR, exist_ok=True)
 os.makedirs(TUTORIALS_DIR, exist_ok=True)
@@ -122,6 +125,7 @@ app.register_blueprint(mac_apps.bp)
 app.register_blueprint(users.bp)
 app.register_blueprint(password_reset.bp)
 app.register_blueprint(ready_answers.bp)
+app.register_blueprint(snow_db.bp)
 
 # Advisor test pages need no login, so their uploads are capped.
 SAVE_TEST_MAX_BYTES = 30 * 1024 * 1024   # whole JSON body (base64 inflates ~4/3)
@@ -655,6 +659,8 @@ def upload_too_large(error):
     message = "That upload is over the 100 MB limit. Upload the PDFs in smaller batches."
     if request.path == url_for("upload_resource") and session.get("is_admin"):
         return _render_admin_resources(error=message), 413
+    if request.path == url_for("snow_db.upload") and session.get("is_admin"):
+        return snow_db.index(error=snow_db.TOO_LARGE, status=413)
     return message, 413
 
 

@@ -160,6 +160,8 @@ def test_history_is_trimmed_and_used_for_follow_ups(client, monkeypatch):
     seed()
     fake = FakeChat()
     monkeypatch.setattr(llm, "chat", fake)
+    # the fake embedding can't tell that "And then?" is a real follow-up
+    monkeypatch.setattr(chatbot, "FOLLOW_UP_MAX_DISTANCE", 2)
     seen_queries = []
     monkeypatch.setattr(llm, "embed", lambda texts, query=False: seen_queries.extend(texts) or fake_embed(texts))
     history = [
@@ -187,6 +189,40 @@ def test_off_topic_is_refused_without_calling_the_model(client, monkeypatch):
     res, events = ask(client, "What is the capital of France?")
     assert res.status_code == 200 and fake.calls == []
     assert answer_text(events).startswith(chatbot.REFUSAL)
+
+
+def test_short_off_topic_follow_up_is_refused_without_calling_the_model(client, monkeypatch):
+    seed()
+    fake = FakeChat()
+    monkeypatch.setattr(llm, "chat", fake)
+    history = [{"role": "user", "content": "How do I hold Shift in Safe Mode?"},
+               {"role": "assistant", "content": "Hold Shift."}]
+    _, events = ask(client, "What is the capital of France?", history)
+    assert fake.calls == [] and answer_text(events) == chatbot.REFUSAL
+    assert events[0]["sources"] == []
+    # an on-topic one still reaches the model
+    ask(client, "Which Shift key?", history)
+    assert len(fake.calls) == 1
+
+
+@pytest.mark.parametrize("profile", [chatbot.ADVISOR, chatbot.IT])
+def test_prompt_and_reminder_give_the_exact_refusal(profile):
+    assert f'"{profile.refusal}"' in profile.system_prompt
+    assert f'"{profile.refusal}"' in profile.reminder
+
+
+def test_refusal_by_the_model_drops_the_sources(client, monkeypatch):
+    seed()
+    question = "How do I hold Shift in Safe Mode?"
+    monkeypatch.setattr(llm, "chat", FakeChat(pieces=['"' + chatbot.REFUSAL[:30], chatbot.REFUSAL[30:] + '"\n']))
+    _, events = ask(client, question)
+    sources = [e["sources"] for e in events if e["type"] == "sources"]
+    assert sources[0] and sources[-1] == [] and events[-1]["type"] == "done"
+    # a normal answer keeps them, also one that only starts like a refusal
+    for pieces in (["1. Hold Shift."], [chatbot.REFUSAL, " See the Safe Mode guide."]):
+        monkeypatch.setattr(llm, "chat", FakeChat(pieces=pieces))
+        _, events = ask(client, question)
+        assert [bool(e["sources"]) for e in events if e["type"] == "sources"] == [True]
 
 
 def test_non_english_question_short_circuits(client, monkeypatch):

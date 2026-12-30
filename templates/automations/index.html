@@ -3,7 +3,7 @@
 {% block content %}
 <p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / Automations</p>
 <h1>Automations</h1>
-<p class="muted">Tools that build onboarding paperwork from the files you already have.</p>
+<p class="muted">Onboarding paperwork built from the files you already have, and the weekly Mac lock code.</p>
 
 <div class="home-menu automations-menu">
     <a class="home-tile" href="{{ url_for('automations.maestro_page') }}">
@@ -24,6 +24,15 @@
         </svg>
         <span class="home-tile-label">Alternative Tracker</span>
         <span class="home-tile-desc">Wave Tracker + Shipping Sheet + Credentials Roster &rarr; Alternative Tracker</span>
+    </a>
+    <a class="home-tile" href="{{ url_for('automations.lock_codes_page') }}">
+        <svg class="home-tile-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="9" y="21" width="30" height="20" rx="3" stroke="currentColor" stroke-width="2"/>
+            <path d="M16 21v-6a8 8 0 0 1 16 0v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M17 31h.01M24 31h.01M31 31h.01" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        <span class="home-tile-label">Mac Lock Code</span>
+        <span class="home-tile-desc">A new 6-digit code for Jamf locks, emailed to IT every Monday</span>
     </a>
 </div>
 {% endblock %}

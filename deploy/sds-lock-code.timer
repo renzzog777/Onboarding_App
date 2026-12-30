@@ -1,0 +1,10 @@
+# The day, time and time zone are set on the page (Automations > Mac Lock Code);
+# this only checks every 10 minutes whether a code or a retry is due.
+[Unit]
+Description=SDS IT Tools - check whether the weekly Mac lock code is due
+
+[Timer]
+OnCalendar=*:0/10
+
+[Install]
+WantedBy=timers.target

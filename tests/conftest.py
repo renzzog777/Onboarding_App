@@ -16,6 +16,8 @@ os.environ["MAESTRO_RUNS_DIR"] = os.path.join(_TMP, "data", "automations", "maes
 os.environ["ALT_TRACKER_RUNS_DIR"] = os.path.join(_TMP, "data", "automations", "alternative_tracker", "runs")
 os.environ["PING_DATA_DIR"] = os.path.join(_TMP, "data", "ping")
 os.environ["MAC_APP_ICONS_DIR"] = os.path.join(_TMP, "data", "mac_app_icons")
+os.environ["SNOW_DB_PATH"] = os.path.join(_TMP, "data", "snow.db")
+os.environ["SNOW_UPLOADS_DIR"] = os.path.join(_TMP, "data", "snow_uploads")
 os.environ["PING_STATUS_FILE"] = os.path.join(_TMP, "ping_status.json")
 
 import database  # noqa: E402

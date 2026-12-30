@@ -1,8 +1,9 @@
 """
 automations/
 Admin-only Automations module. Each automation is a section of the
-/automations hub: Maestro and the Alternative Tracker
-(automations/tracker.py).
+/automations hub: Maestro, the Alternative Tracker
+(automations/tracker.py) and the weekly Mac Lock Code
+(automations/lock_codes.py).
 
 Maestro: takes the Training Roster (Excel only: its colour marks matter) and
 the Credentials Roster (Excel or CSV) and builds the Onboarding file (automations/maestro.py holds the rules).
@@ -22,6 +23,7 @@ from flask import (
     Blueprint,
     abort,
     flash,
+    make_response,
     redirect,
     render_template,
     request,
@@ -32,7 +34,7 @@ from flask import (
 
 from auth import admin_required
 
-from . import maestro, tracker
+from . import lock_codes, maestro, tracker
 from .workbook import ALLOWED_EXTENSIONS
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -255,3 +257,53 @@ def tracker_run_delete(run_id):
         abort(404)
     flash("Run deleted.", "ok")
     return redirect(url_for(".tracker_page"))
+
+
+# ---------- Mac Lock Code ----------
+
+def _person():
+    return session.get("user_full_name") or session.get("username") or "IT"
+
+
+@bp.route("/lock-code")
+@admin_required
+def lock_codes_page():
+    page = make_response(render_template(
+        "automations/lock_codes.html",
+        codes=lock_codes.codes(),
+        people=lock_codes.people(),
+        ready=bool(lock_codes.recipients()),
+        conf=lock_codes.settings(),
+        next_send=lock_codes.next_send(),
+        timezones=dict(lock_codes.TIMEZONES),
+    ))
+    page.headers["Cache-Control"] = "no-store"  # it holds the codes
+    return page
+
+
+@bp.route("/lock-code/settings", methods=["POST"])
+@admin_required
+def lock_codes_save():
+    try:
+        lock_codes.save_settings(request.form.getlist("user"), request.form.get("enabled") == "1",
+                                 request.form.get("send_time", ""), request.form.get("timezone", ""), _person())
+        flash("Saved.", "ok")
+    except lock_codes.LockCodeError as e:
+        flash(f"{e} Nothing was saved.")
+    return redirect(url_for(".lock_codes_page"))
+
+
+@bp.route("/lock-code/new", methods=["POST"])
+@admin_required
+def lock_codes_new():
+    try:
+        lock_codes.new_code(_person())
+    except lock_codes.LockCodeError as e:
+        flash(f"{e} No code was created.")
+        return redirect(url_for(".lock_codes_page"))
+    sent, failed = lock_codes.send_waiting()
+    if failed:
+        flash("New code created, but some emails could not be sent. They are retried every 10 minutes for about an hour.")
+    else:
+        flash(f"New code created and emailed to {sent} {'person' if sent == 1 else 'people'}.", "ok")
+    return redirect(url_for(".lock_codes_page"))

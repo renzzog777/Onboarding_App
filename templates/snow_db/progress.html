@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Import - SNOW DB{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('it_knowledge.assistant') }}">IT Assistant</a> / <a href="{{ url_for('snow_db.index') }}">SNOW DB</a> / Import</p>
+<div class="card">
+{% if status.state == 'running' %}
+    <h1>Importing tickets</h1>
+    <p class="waiting-indicator"><span class="spinner"></span> <span id="snowProgress" aria-live="polite">{% if status.total %}{{ '{:,}'.format(status.done) }} of {{ '{:,}'.format(status.total) }} rows{% else %}Reading the file{% endif %}</span></p>
+    <p class="muted">You can leave this page; the import continues.</p>
+    <script>
+    (function () {
+        const text = document.getElementById("snowProgress");
+        async function poll() {
+            try {
+                const res = await fetch("?json=1");
+                const s = await res.json();
+                if (s.state !== "running") { location.reload(); return; }
+                if (s.total) text.textContent = s.done.toLocaleString("en-US") + " of " + s.total.toLocaleString("en-US") + " rows";
+            } catch (e) { /* try again */ }
+            setTimeout(poll, 2000);
+        }
+        setTimeout(poll, 1000);
+    })();
+    </script>
+{% elif status.state == 'done' %}
+    <h1>Import finished</h1>
+    <p class="upload-ok">{{ '{:,}'.format(status.added) }} ticket{{ '' if status.added == 1 else 's' }} added{% if status.updated %}, {{ '{:,}'.format(status.updated) }} updated{% endif %}, from {{ '{:,}'.format(status.rows) }} row{{ '' if status.rows == 1 else 's' }}.</p>
+    {% set c = status.columns %}
+    <p class="muted">Every column was imported. The search uses these:
+        advisor's name from {% if c.advisor %}<b>{{ c.advisor }}</b>{% if c.advisor_last %} and <b>{{ c.advisor_last }}</b>{% endif %}{% elif status.names_filled %}<b>{{ created_by }}</b> (who opened the ticket, as the file has no column for the advisor's name){% else %}the ticket's text, as no column for it was found{% endif %};
+        CIM number from {% if c.cim %}<b>{{ c.cim }}</b>{% else %}the ticket's text, as no column for it was found{% endif %};
+        issue from the whole ticket.</p>
+    {% if status.repeated %}<p class="muted">{{ '{:,}'.format(status.repeated) }} exact repeat{{ '' if status.repeated == 1 else 's' }} of another row skipped.</p>{% endif %}
+    {% if status.extra_cells %}<p class="error">{{ '{:,}'.format(status.extra_cells) }} row{{ ' has' if status.extra_cells == 1 else 's have' }} more cells than there are column names, so some values may be under the wrong column. This usually means the export didn't put quotes around text with commas. The extra text is kept on each ticket as &ldquo;(no column name)&rdquo;.</p>{% endif %}
+    <a class="btn" href="{{ url_for('snow_db.index') }}">Search the tickets</a>
+{% else %}
+    <h1>Import failed</h1>
+    <p class="error">{{ status.error }} Nothing from this upload was saved.</p>
+    <a class="btn" href="{{ url_for('snow_db.index') }}">Back to SNOW DB</a>
+{% endif %}
+</div>
+{% endblock %}

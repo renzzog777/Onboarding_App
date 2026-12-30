@@ -2,6 +2,7 @@
 it_knowledge.py
 IT Workspace: the IT Assistant (the IT department's assistant) and its own knowledge base.
 
+  /it/assistant              menu: Chat and SNOW DB (snow_db.py)
   /it/chat                   ask questions (answers only from IT documents)
   /it/knowledge              upload PDF or Markdown files, status, delete
   /it/knowledge/<id>/markdown  view / correct the Markdown the bot reads
@@ -97,6 +98,12 @@ def _kb_docs():
 
 
 # ------------------------------------------------------------------ chat
+
+
+@bp.route("/assistant")
+@admin_required
+def assistant():
+    return render_template("it_assistant.html")
 
 
 @bp.route("/chat")

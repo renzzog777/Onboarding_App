@@ -165,6 +165,34 @@ def init_db():
             updated_at TEXT NOT NULL,
             updated_by TEXT NOT NULL DEFAULT ''
         );
+        -- Mac Lock Code (automations/lock_codes.py)
+        CREATE TABLE IF NOT EXISTS lock_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL UNIQUE,
+            week TEXT UNIQUE,                   -- its Monday; NULL when made by hand
+            created_at TEXT NOT NULL,
+            created_by TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS lock_code_emails (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,           -- the account may be deleted later
+            name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'waiting',  -- sending, sent, failed, cancelled
+            tries INTEGER NOT NULL DEFAULT 0,
+            tried_at TEXT NOT NULL DEFAULT '',
+            error TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS lock_code_recipients (user_id INTEGER PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS lock_code_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            enabled INTEGER NOT NULL,
+            send_time TEXT NOT NULL,
+            timezone TEXT NOT NULL,
+            enabled_at TEXT NOT NULL,
+            updated_by TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS it_user_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ts TEXT NOT NULL,
