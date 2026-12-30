@@ -5,8 +5,10 @@ ticketing system and keeps the tickets in their own SQLite file,
 data/snow.db (SNOW_DB_PATH overrides it), so a big import never slows down
 the app's main database.
 
-Every column of the CSV is kept (tickets.data, JSON). The columns IT picks
-at upload time (ROLES) are also stored on their own to search and list by.
+Every column of the CSV is kept (tickets.data, JSON) and searchable. The ones
+recognized by their name (ROLES) are also stored on their own to search and
+list by. An export without the advisor's name gets it from who created the
+ticket (fill_missing_advisors).
 Text search uses SQLite FTS5: whole words or the start of a word, any
 order, ignoring case and accents.
 """
@@ -50,6 +52,7 @@ ROLES = {
                              "sys created on", "date opened", "open date", "date"], []),
 }
 SEARCHABLE = ("advisor", "cim", "issue")
+CREATED_BY, ASSIGNED_TO = "sys_created_by", "assigned_to"  # see fill_missing_advisors()
 
 
 class CsvProblem(Exception):
@@ -173,12 +176,17 @@ def search(advisor="", cim="", issue="", page=1, per_page=50):
     with it in the CIM column come first."""
     where, args, order, order_args = [], [], "", []
     fts = "t.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)"
-    for columns, text in (("advisor", advisor), ("issue other", issue)):
-        if text.strip():
-            if not _words(text):
-                return 0, []
-            where.append(fts)
-            args.append(_match(columns, text))
+    if advisor.strip():
+        if not _words(advisor):
+            return 0, []
+        # A ticket whose advisor isn't known is found by its text instead.
+        where.append(f"({fts} OR (t.advisor = '' AND {fts}))")
+        args += [_match("advisor", advisor), _match("issue other", advisor)]
+    if issue.strip():
+        if not _words(issue):
+            return 0, []
+        where.append(fts)
+        args.append(_match("issue other", issue))
     if cim.strip():
         if not _words(cim):
             return 0, []
@@ -361,6 +369,41 @@ def to_iso(text, day_first=False):
         return ""
 
 
+def name_from_login(login):
+    """'anna.smith2' -> 'Anna Smith'; '' for logins that aren't a name."""
+    parts = [re.sub(r"\d+$", "", p) for p in login.split("@")[0].split(".")]
+    if len(parts) < 2 or not all(re.fullmatch(r"[^\W\d_][^\W\d_'-]*", p) for p in parts):
+        return ""
+    return " ".join(p[:1].upper() + p[1:] for p in parts)
+
+
+def _plain(text):
+    text = unicodedata.normalize("NFKD", text.lower())
+    return set(_words("".join(c for c in text if not unicodedata.combining(c))))
+
+
+def fill_missing_advisors(conn, import_id):
+    """Name the advisor of an upload's tickets that have none. Advisors opened
+    most tickets themselves, so it's whoever created the ticket, unless that's
+    the IT person it is assigned to: then the name other tickets have for the
+    same CIM, if they all agree. Returns how many were filled in."""
+    filled = 0
+    rows = conn.execute("SELECT id, data FROM tickets WHERE import_id = ? AND advisor = ''", (import_id,)).fetchall()
+    for row in rows:
+        data = json.loads(row["data"])
+        name = name_from_login(data.get(CREATED_BY, ""))
+        if name and not _plain(name) <= _plain(data.get(ASSIGNED_TO, "")):
+            filled += conn.execute("UPDATE tickets SET advisor = ? WHERE id = ?", (name, row["id"])).rowcount
+    names = conn.execute(
+        """SELECT cim_key, MIN(advisor) AS name FROM tickets WHERE advisor != '' AND cim_key IN
+               (SELECT cim_key FROM tickets WHERE import_id = ? AND advisor = '' AND cim_key != '')
+           GROUP BY cim_key HAVING COUNT(DISTINCT advisor) = 1""", (import_id,)).fetchall()
+    for n in names:
+        filled += conn.execute("UPDATE tickets SET advisor = ? WHERE import_id = ? AND cim_key = ? AND advisor = ''",
+                               (n["name"], import_id, n["cim_key"])).rowcount
+    return filled
+
+
 def import_files(sources, columns, imported_by, replace=False, progress=lambda done, total: None):
     """Save every row, in one transaction: all of it or nothing.
 
@@ -428,4 +471,6 @@ def import_files(sources, columns, imported_by, replace=False, progress=lambda d
                      value["cim"], cim_key(value["cim"]), value["issue"], value["status"], value["opened"],
                      to_iso(value["opened"], day_first), "\n".join(other), data),
                 )
+        if not columns.get("advisor"):
+            counts["names_filled"] = fill_missing_advisors(conn, import_id)
     return counts

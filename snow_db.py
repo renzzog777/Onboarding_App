@@ -5,8 +5,8 @@ system, to look up by advisor's name, CIM number or issue.
 
   /it/snow-db                    search, upload, list of uploads
   /it/snow-db/ticket/<id>        one ticket with every column of the CSV
-  /it/snow-db/upload/<token>     choose which column is which, then import
-  /it/snow-db/upload/<token>/progress   the import running, then its result
+  /it/snow-db/upload             saves the files and starts importing everything
+  /it/snow-db/upload/<token>     the import running, then its result
 
 The import runs in a background thread because a whole database can take
 longer than the tunnel lets a request last. One import at a time, held by a
@@ -25,7 +25,6 @@ import secrets
 import shutil
 import threading
 import time
-from itertools import islice
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
@@ -55,11 +54,12 @@ def _criteria():
 def index(error=None, status=200):
     criteria = _criteria()
     page = min(max(request.args.get("page", 1, type=int), 1), 1_000_000)
-    found, tickets = store.search(**criteria, page=page, per_page=PER_PAGE)
+    searching = any(criteria.values())
+    found, tickets = store.search(**criteria, page=page, per_page=PER_PAGE) if searching else (0, [])
     return render_template(
         "snow_db/index.html",
         criteria=criteria,
-        searching=any(criteria.values()),
+        searching=searching,
         total=store.ticket_count(),
         found=found,
         tickets=tickets,
@@ -129,11 +129,6 @@ def _remove_old_uploads():
                 shutil.rmtree(path, ignore_errors=True)
 
 
-def _sources(folder):
-    files = _read_json(folder, "files.json") or []
-    return store.open_sources([(os.path.join(folder, stored), name) for stored, name in files])
-
-
 @bp.post("/upload")
 @admin_required
 def upload():
@@ -148,68 +143,27 @@ def upload():
     token = secrets.token_hex(16)
     folder = os.path.join(UPLOADS_DIR, token)
     os.makedirs(folder)
-    names = []
+    names, lock = [], None
     try:
         for i, f in enumerate(files):
             stored = f"{i}.upload"  # never the browser's file name
             f.save(os.path.join(folder, stored))
             names.append((stored, f.filename.replace("\\", "/").rsplit("/", 1)[-1]))
         _write_json(folder, "files.json", names)
-        _sources(folder)
-    except store.CsvProblem as e:
+        sources = store.open_sources([(os.path.join(folder, stored), name) for stored, name in names])
+        lock = _take_lock()
+        if not lock:
+            raise store.CsvProblem("Another import is running. Try again when it finishes.")
+        _write_json(folder, "status.json", {"state": "running", "done": 0, "total": 0})
+        who = session.get("user_full_name") or session.get("username") or ""
+        _run_in_background(_import, folder, lock, sources, who, request.form.get("replace") == "1")
+    except Exception as e:
+        if lock:
+            lock.close()
         shutil.rmtree(folder, ignore_errors=True)
-        return index(error=f"Nothing was uploaded. {e}", status=400)
-    except Exception:
-        shutil.rmtree(folder, ignore_errors=True)
+        if isinstance(e, store.CsvProblem):
+            return index(error=f"Nothing was uploaded. {e}", status=400)
         raise
-    return redirect(url_for(".columns", token=token))
-
-
-@bp.route("/upload/<token>")
-@admin_required
-def columns(token, error=None, chosen=None, status=200):
-    folder = _folder(token)
-    if _read_json(folder, "status.json"):
-        return redirect(url_for(".progress", token=token))
-    sources = _sources(folder)
-    headers = store.all_headers(sources)
-    return render_template(
-        "snow_db/columns.html",
-        token=token,
-        sources=sources,
-        headers=headers,
-        roles=store.ROLES,
-        chosen=chosen or store.guess_columns(headers),
-        sample=[record for record, _ in islice(sources[0].rows(), 5)],
-        total=store.ticket_count(),
-        error=error,
-    ), status
-
-
-@bp.post("/upload/<token>/import")
-@admin_required
-def start_import(token):
-    folder = _folder(token)
-    if _read_json(folder, "status.json"):
-        return redirect(url_for(".progress", token=token))  # pressed twice
-    sources = _sources(folder)
-    headers = store.all_headers(sources)
-    chosen = {role: request.form.get(role, "") for role in store.ROLES}
-    chosen = {role: h if h in headers else "" for role, h in chosen.items()}
-    picked = [h for h in chosen.values() if h]
-    error = None
-    if not any(chosen[r] for r in store.SEARCHABLE):
-        error = "Choose the column for at least one of: advisor's name, CIM number, issue."
-    elif len(picked) != len(set(picked)):
-        error = "The same column is chosen twice."
-    if error:
-        return columns(token, error=error, chosen=chosen, status=400)
-    lock = _take_lock()
-    if not lock:
-        return columns(token, error="Another import is running. Try again when it finishes.", chosen=chosen, status=409)
-    _write_json(folder, "status.json", {"state": "running", "done": 0, "total": 0})
-    who = session.get("user_full_name") or session.get("username") or ""
-    _run_in_background(_import, folder, lock, sources, chosen, who, request.form.get("replace") == "1")
     return redirect(url_for(".progress", token=token))
 
 
@@ -217,13 +171,15 @@ def _run_in_background(work, *args):
     threading.Thread(target=work, args=args, daemon=True).start()
 
 
-def _import(folder, lock, sources, chosen, who, replace):
+def _import(folder, lock, sources, who, replace):
     def progress(done, total):
         _write_json(folder, "status.json", {"state": "running", "done": done, "total": total})
 
     with lock:
         try:
-            result = {"state": "done", **store.import_files(sources, chosen, who, replace, progress)}
+            columns = store.guess_columns(store.all_headers(sources))
+            result = {"state": "done", "columns": columns,
+                      **store.import_files(sources, columns, who, replace, progress)}
         except store.CsvProblem as e:
             result = {"state": "failed", "error": str(e)}
         except Exception:
@@ -246,25 +202,15 @@ def _status(folder):
     return status
 
 
-@bp.route("/upload/<token>/progress")
+@bp.route("/upload/<token>")
 @admin_required
 def progress(token):
     status = _status(_folder(token))
     if not status:
-        return redirect(url_for(".columns", token=token))
+        abort(404, description="That upload was never imported. Upload the file again.")
     if request.args.get("json"):
         return jsonify(status)
-    return render_template("snow_db/progress.html", token=token, status=status)
-
-
-@bp.post("/upload/<token>/cancel")
-@admin_required
-def cancel(token):
-    folder = _folder(token)
-    if not _read_json(folder, "status.json"):
-        shutil.rmtree(folder, ignore_errors=True)
-        flash("Upload cancelled. Nothing was imported.")
-    return redirect(url_for(".index"))
+    return render_template("snow_db/progress.html", status=status, created_by=store.CREATED_BY)
 
 
 @bp.post("/imports/<int:import_id>/delete")

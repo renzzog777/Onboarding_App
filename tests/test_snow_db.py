@@ -30,19 +30,15 @@ def client(monkeypatch):
     return c
 
 
-def send(client, *files):
-    return client.post("/it/snow-db/upload", data={"file": [
+def send(client, *files, **form):
+    return client.post("/it/snow-db/upload", data={**form, "file": [
         (io.BytesIO(d.encode() if isinstance(d, str) else d), n) for n, d in files]})
 
 
 def load(client, *files, **form):
-    r = send(client, *files)
+    r = send(client, *files, **form)
     assert r.status_code == 302, r.data.decode()
-    url = r.headers["Location"]
-    token = url.rsplit("/", 1)[1]
-    headers = store.all_headers(snow_db._sources(snow_db._folder(token)))
-    r = client.post(url + "/import", data={**store.guess_columns(headers), **form})
-    assert r.status_code == 302, r.data.decode()
+    assert client.get(r.headers["Location"]).status_code == 200
     return client.get(r.headers["Location"] + "?json=1").get_json()
 
 
@@ -56,7 +52,7 @@ def test_needs_login():
     c = app_module.app.test_client()
     for url in ("/it/snow-db", "/it/snow-db/ticket/1", "/it/snow-db/upload/" + "a" * 32):
         assert "/admin/login" in c.get(url).headers["Location"]
-    for url in ("/it/snow-db/upload", "/it/snow-db/imports/1/delete", f"/it/snow-db/upload/{'a' * 32}/import"):
+    for url in ("/it/snow-db/upload", "/it/snow-db/imports/1/delete"):
         assert "/admin/login" in c.post(url).headers["Location"]
 
 
@@ -66,8 +62,8 @@ def test_linked_from_the_it_assistant(client):
 
 
 def test_search_by_name_cim_and_issue(client):
-    assert load(client, ("t.csv", CSV)) == {
-        "state": "done", "rows": 3, "added": 3, "updated": 0, "repeated": 0, "extra_cells": 0}
+    s = load(client, ("t.csv", CSV))
+    assert (s["state"], s["rows"], s["added"], s["updated"], s["repeated"], s["extra_cells"]) == ("done", 3, 3, 0, 0, 0)
     assert numbers() == ["INC002", "INC001", "INC003"]  # newest first
     assert numbers(advisor="perez jose") == ["INC001"]
     assert numbers(advisor="anna smi") == ["INC002"]
@@ -98,16 +94,38 @@ def test_ticket_page_shows_every_column_escaped(client):
     assert client.get("/it/snow-db/ticket/999999").status_code == 404
 
 
-def test_columns_page_guesses_and_validates(client):
-    url = send(client, ("t.csv", CSV)).headers["Location"]
-    page = client.get(url).data.decode()
-    for h in ("Caller", "CIM Number", "Short description"):
-        assert f'<option value="{h}" selected>' in page
-    assert "at least one of" in client.post(url + "/import", data={"number": "Number"}).data.decode()
-    assert "chosen twice" in client.post(url + "/import", data={"cim": "Caller", "advisor": "Caller"}).data.decode()
-    assert store.ticket_count() == 0
-    client.post(url + "/cancel")
-    assert client.get(url).status_code == 404
+def test_tickets_are_listed_only_after_a_search(client):
+    load(client, ("t.csv", CSV))
+    page = client.get("/it/snow-db").data.decode()
+    assert "Latest tickets" not in page and "INC001" not in page and "3 tickets saved" in page
+    assert "INC001" in client.get("/it/snow-db?issue=vpn").data.decode()
+
+
+def test_name_from_who_created_the_ticket(client):
+    text = """number,caller_id.employee_number,short_description,sys_created_by,assigned_to,comments
+T1,111,vpn,anna.smith2,Tess Tech,
+T2,111,opened by IT for her,tess.tech,Tess Tech,
+T3,222,opened by IT,tess.tech,Tess Tech,Called Carl Jones
+T4,333,odd login,12345678,Tess Tech,
+"""
+    s = load(client, ("t.csv", text))
+    assert s["names_filled"] == 2 and s["columns"]["cim"] == "caller_id.employee_number"
+    assert sorted(numbers(advisor="smith anna")) == ["T1", "T2"]
+    assert numbers(advisor="carl jones") == ["T3"]  # name unknown: found by the text
+    with store.connect() as conn:
+        assert [r[0] for r in conn.execute("SELECT advisor FROM tickets ORDER BY number")] == ["Anna Smith"] * 2 + ["", ""]
+
+
+def test_a_file_with_unknown_columns_is_still_searchable(client):
+    load(client, ("t.csv", "Aaa,Bbb,Ccc\nJosé Pérez,12345,vpn down\n"))
+    for q in ({"advisor": "perez"}, {"cim": "12345"}, {"issue": "vpn"}):
+        assert store.search(**q)[0] == 1
+
+
+def test_one_import_at_a_time(client):
+    with snow_db._take_lock():
+        r = send(client, ("t.csv", CSV))
+    assert r.status_code == 400 and "Another import is running" in r.data.decode()
 
 
 def test_guess_servicenow_field_names_and_split_names():
