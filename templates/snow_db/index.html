@@ -12,6 +12,8 @@
     {% if total %}
     <form method="GET" action="{{ url_for('snow_db.index') }}">
         <div class="form-grid">
+            <div><label for="number">Ticket number</label>
+                <input type="text" id="number" name="number" value="{{ criteria.number }}" maxlength="200" autocomplete="off"></div>
             <div><label for="advisor">Advisor's name</label>
                 <input type="text" id="advisor" name="advisor" value="{{ criteria.advisor }}" maxlength="200" autocomplete="off"></div>
             <div><label for="cim">CIM number</label>
@@ -19,7 +21,7 @@
             <div><label for="issue">Issue</label>
                 <input type="text" id="issue" name="issue" value="{{ criteria.issue }}" maxlength="200" autocomplete="off" placeholder="e.g. vpn disconnects"></div>
         </div>
-        <p class="muted hint">Fill in one or more. Issue looks through the whole ticket, including its number and notes.</p>
+        <p class="muted hint">Fill in one or more. Part of the ticket number is enough. Issue looks through the whole ticket, including its notes.</p>
         <button type="submit">Search</button>
         {% if searching %}<a class="btn secondary" href="{{ url_for('snow_db.index') }}">Clear</a>{% endif %}
     </form>
@@ -69,12 +71,6 @@
         <label for="file">CSV files</label>
         <input type="file" id="file" name="file" accept=".csv,.zip,text/csv,application/zip" multiple required>
         <p class="muted hint">One or more .csv files with column names in the first row, up to 100 MB in total. For a bigger database, compress the CSV into a .zip. Everything in the file is imported. Tickets already here with the same number are updated.</p>
-        {% if total %}
-        <div class="checkbox-row">
-            <input type="checkbox" id="replace" name="replace" value="1">
-            <label for="replace">Delete the {{ '{:,}'.format(total) }} ticket{{ '' if total == 1 else 's' }} already in SNOW DB first</label>
-        </div>
-        {% endif %}
         <p class="error" id="snowTooLarge" hidden>{{ too_large }}</p>
         <button type="submit">Upload and import</button>
     </form>

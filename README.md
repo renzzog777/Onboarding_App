@@ -249,6 +249,7 @@ exports.
 
 | Field | How it matches |
 |---|---|
+| **Ticket number** | All of it or any part (`12345` finds `INC0012345`), ignoring case. An exact match comes first. |
 | **Advisor's name** | Whole words or the start of them, in any order, ignoring case and accents. A ticket whose advisor isn't known is found if the name is in its text. |
 | **CIM number** | The full number (leading zeros don't matter). Tickets that only mention it in their text come after the ones that have it as their CIM. |
 | **Issue** | The whole ticket: description, notes, every other column and the ticket number. |
@@ -275,8 +276,7 @@ has a value.
   opened the ticket for the advisor the name can be wrong, so include the
   caller's name in the export when possible.
 - Uploads are listed with who made them, and each can be deleted together
-  with its tickets. A checkbox deletes everything already saved before
-  importing.
+  with its tickets.
 
 ### Automations
 Routine IT work done by the app (`/automations`, `automations/`): two tools
