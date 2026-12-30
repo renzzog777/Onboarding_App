@@ -49,6 +49,12 @@
     {% endif %}
 </div>
 
+<div class="card">
+    <h2>SNOW DB</h2>
+    <p class="muted">Tickets from our old ticketing system. Look them up by advisor's name, CIM number or issue.</p>
+    <a class="btn secondary" href="{{ url_for('snow_db.index') }}">Open SNOW DB</a>
+</div>
+
 {% if downloads %}
 <div class="card">
     <h2>Documents in the knowledge base</h2>

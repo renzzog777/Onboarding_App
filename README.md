@@ -135,6 +135,7 @@ Onboarding Tests, Advisor Assistant) stay open and never ask for a login.
 | Tile | What it does |
 |---|---|
 | **IT Assistant** | Ask for solutions to issues, answered from the IT knowledge base |
+| **SNOW DB** (inside IT Assistant) | Tickets of the retired ticketing system, searchable by advisor's name, CIM number or issue |
 | **Manage IT Knowledge** | Upload the PDF or Markdown documents the IT Assistant uses |
 | **Peripheral Test Results** | Every test session, searchable by name or CIM number, with its status, network type, PDF report and voice recording. A session can be **permanently deleted** (PDF, snapshot and recording go with it). |
 | **Manage Advisors Knowledge** | Upload and update the PDF guides the Advisor Assistant answers from |

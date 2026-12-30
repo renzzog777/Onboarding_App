@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}SNOW DB{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> / SNOW DB</p>
+{% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="card">
+    <h1>SNOW DB</h1>
+    <p class="muted">Tickets from our old ticketing system.{% if total %} {{ '{:,}'.format(total) }} ticket{{ '' if total == 1 else 's' }} saved.{% endif %}</p>
+    {% if total %}
+    <form method="GET" action="{{ url_for('snow_db.index') }}">
+        <div class="form-grid">
+            <div><label for="advisor">Advisor's name</label>
+                <input type="text" id="advisor" name="advisor" value="{{ criteria.advisor }}" maxlength="200" autocomplete="off"></div>
+            <div><label for="cim">CIM number</label>
+                <input type="text" id="cim" name="cim" value="{{ criteria.cim }}" maxlength="200" autocomplete="off"></div>
+            <div><label for="issue">Issue</label>
+                <input type="text" id="issue" name="issue" value="{{ criteria.issue }}" maxlength="200" autocomplete="off" placeholder="e.g. vpn disconnects"></div>
+        </div>
+        <p class="muted hint">Fill in one or more. Issue looks through the whole ticket, including its number and notes.</p>
+        <button type="submit">Search</button>
+        {% if searching %}<a class="btn secondary" href="{{ url_for('snow_db.index') }}">Clear</a>{% endif %}
+    </form>
+    {% else %}
+    <p>There are no tickets yet. Upload the CSV below to start searching.</p>
+    {% endif %}
+</div>
+
+{% if total %}
+<div class="card">
+    <h2>{% if searching %}{{ '{:,}'.format(found) }} ticket{{ '' if found == 1 else 's' }} found{% else %}Latest tickets{% endif %}</h2>
+    {% if tickets %}
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>Ticket</th><th>Opened</th><th>Advisor</th><th>CIM</th><th>Issue</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for t in tickets %}
+            <tr>
+                <td><a href="{{ url_for('snow_db.ticket', ticket_id=t['id'], page=page if page > 1 else none, **criteria) }}">{{ t['number'] or 'Open' }}</a></td>
+                <td>{{ t['opened'] or '—' }}</td>
+                <td>{{ t['advisor'] or '—' }}</td>
+                <td>{{ t['cim'] or '—' }}</td>
+                <td>{{ t['issue']|truncate(160) or '—' }}</td>
+                <td>{{ t['status'] or '—' }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">{% if page > 1 %}There is nothing on this page.{% else %}No ticket matches. Try fewer words, or only one of the fields.{% endif %}</p>
+    {% endif %}
+    {% if pages > 1 %}
+    <p>
+        {% if page > 1 %}<a href="{{ url_for('snow_db.index', page=page - 1, **criteria) }}">Previous</a> &middot; {% endif %}
+        Page {{ page }} of {{ '{:,}'.format(pages) }}
+        {% if page < pages %} &middot; <a href="{{ url_for('snow_db.index', page=page + 1, **criteria) }}">Next</a>{% endif %}
+    </p>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Upload tickets</h2>
+    <form method="POST" action="{{ url_for('snow_db.upload') }}" enctype="multipart/form-data" id="snowUpload">{{ csrf_field() }}
+        <label for="file">CSV files</label>
+        <input type="file" id="file" name="file" accept=".csv,.zip,text/csv,application/zip" multiple required>
+        <p class="muted hint">One or more .csv files with column names in the first row, up to 100 MB in total. For a bigger database, compress the CSV into a .zip. Next you check which column is which before anything is saved.</p>
+        <p class="error" id="snowTooLarge" hidden>{{ too_large }}</p>
+        <button type="submit">Upload</button>
+    </form>
+    {% if imports %}
+    <h3>Uploads</h3>
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr><th>Files</th><th>Uploaded (UTC)</th><th>By</th><th>Tickets</th><th></th></tr></thead>
+        <tbody>
+        {% for i in imports %}
+            <tr>
+                <td>{{ i['files']|truncate(200) }}</td>
+                <td>{{ i['imported_at'][:16].replace('T', ' ') }}</td>
+                <td>{{ i['imported_by'] or '—' }}</td>
+                <td>{{ '{:,}'.format(i['tickets']) }}</td>
+                <td><form method="POST" action="{{ url_for('snow_db.delete_import', import_id=i['id']) }}" class="inline-form" onsubmit="return confirm('Delete this upload and its tickets from SNOW DB? This cannot be undone.');">{{ csrf_field() }}
+                    <button type="submit" class="secondary small-btn danger">Delete</button></form></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+</div>
+<script>
+// Say it's too large before sending 100 MB for nothing.
+document.getElementById("snowUpload").addEventListener("submit", function (e) {
+    const size = Array.from(document.getElementById("file").files).reduce((n, f) => n + f.size, 0);
+    const tooLarge = size > 99 * 1024 * 1024;
+    document.getElementById("snowTooLarge").hidden = !tooLarge;
+    if (tooLarge) { e.preventDefault(); return; }
+    const button = this.querySelector("button[type=submit]");
+    button.disabled = true;
+    button.textContent = "Uploading…";
+});
+window.addEventListener("pageshow", function () {  // back button: usable again
+    const button = document.querySelector("#snowUpload button[type=submit]");
+    button.disabled = false;
+    button.textContent = "Upload";
+});
+</script>
+{% endblock %}

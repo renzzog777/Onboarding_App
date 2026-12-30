@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Check the columns - SNOW DB{% endblock %}
+{% block main_class %}container-mid{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> / <a href="{{ url_for('snow_db.index') }}">SNOW DB</a> / Check the columns</p>
+<div class="card">
+    <h1>Check the columns</h1>
+    <p class="muted">Nothing is saved yet. Check which column of your CSV holds each of these. All the other columns are kept too and show on each ticket.</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <form method="POST" action="{{ url_for('snow_db.start_import', token=token) }}" id="snowImport">{{ csrf_field() }}
+        <div class="form-grid">
+        {% for role, (label, _, _) in roles.items() %}
+            <div>
+                <label for="{{ role }}">{{ label }}{% if role == 'advisor_last' %} <span class="muted">(if separate)</span>{% endif %}</label>
+                <select id="{{ role }}" name="{{ role }}">
+                    <option value="">Not in the file</option>
+                    {% for h in headers %}<option value="{{ h }}"{% if chosen[role] == h %} selected{% endif %}>{{ h }}</option>{% endfor %}
+                </select>
+            </div>
+        {% endfor %}
+        </div>
+        {% if total %}
+        <div class="checkbox-row">
+            <input type="checkbox" id="replace" name="replace" value="1">
+            <label for="replace">Delete the {{ '{:,}'.format(total) }} tickets already in SNOW DB first</label>
+        </div>
+        <p class="muted hint">Leave it unticked to add to them. Tickets with the same number are updated.</p>
+        {% endif %}
+    </form>
+    <div class="import-confirm">
+        <button type="submit" form="snowImport">Import</button>
+        <form method="POST" action="{{ url_for('snow_db.cancel', token=token) }}" class="inline-form">{{ csrf_field() }}<button type="submit" class="secondary">Cancel</button></form>
+    </div>
+</div>
+<div class="card">
+    <h2>First rows of {{ sources[0].name }}</h2>
+    {% if sources|length > 1 %}<p class="muted hint">{{ sources|length }} files in this upload: {{ sources|map(attribute='name')|join(', ')|truncate(400) }}</p>{% endif %}
+    <div class="table-scroll">
+    <table class="history-table">
+        <thead><tr>{% for h in sources[0].headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in sample %}<tr>{% for h in sources[0].headers %}<td>{{ row.get(h, '')|truncate(80) }}</td>{% endfor %}</tr>
+        {% else %}<tr><td colspan="{{ sources[0].headers|length }}" class="muted">No rows under the column names.</td></tr>{% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}
