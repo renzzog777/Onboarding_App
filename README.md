@@ -7,10 +7,11 @@ A self-hosted web app for the IT department, in two parts:
   before it's handed to an employee (with an automatic PDF report for IT),
   and the **Advisor Assistant**: macOS setup guides plus an assistant that
   answers from them.
-- **IT Workspace** (per-person IT logins): test results, the IT Assistant,
-  the knowledge bases behind both assistants, Automations (Maestro and the
-  Alternative Tracker), Ping Monitor, Apps Version Control and IT user
-  accounts.
+- **IT Workspace** (per-person IT logins): test results, the IT Assistant
+  (a chat, and SNOW DB with the old ticketing system's tickets), the
+  knowledge bases behind both assistants, Automations (Maestro, the
+  Alternative Tracker and the Mac Lock Code), Ping Monitor, Apps Version
+  Control and IT user accounts.
 
 Built with Flask, SQLite and vanilla JavaScript using native browser device
 APIs — no software installation required on the advisor's Mac. Both
@@ -29,6 +30,8 @@ service.
   - [IT Workspace](#it-workspace)
   - [Advisor Assistant](#advisor-assistant)
   - [IT Assistant](#it-assistant)
+    - [Chat](#chat)
+    - [SNOW DB](#snow-db)
   - [Automations](#automations)
   - [Ping Monitor](#ping-monitor)
   - [Apps Version Control](#apps-version-control)
@@ -39,7 +42,7 @@ service.
 - [Local Development](#local-development)
 - [Deployment](#deployment)
   - [Option A — Dokploy](#option-a--dokploy)
-  - [Option B — Docker Compose + Caddy + Watchtower](#option-b--docker-compose--caddy--watchtower)
+  - [Option B — Docker Compose + Caddy](#option-b--docker-compose--caddy)
   - [Option C — Bare-metal (systemd) — current production setup](#option-c--bare-metal-systemd--current-production-setup)
 - [Database](#database)
 - [Security Notes](#security-notes)
@@ -134,8 +137,7 @@ Onboarding Tests, Advisor Assistant) stay open and never ask for a login.
 
 | Tile | What it does |
 |---|---|
-| **IT Assistant** › Chat | Ask for solutions to issues, answered from the IT knowledge base |
-| **IT Assistant** › SNOW DB | Tickets of the retired ticketing system, searchable by advisor's name, CIM number or issue |
+| **IT Assistant** | Two sections: **Chat**, solutions to issues answered from the IT knowledge base, and **SNOW DB**, the tickets of the retired ticketing system |
 | **Manage IT Knowledge** | Upload the PDF or Markdown documents the IT Assistant uses |
 | **Peripheral Test Results** | Every test session, searchable by name or CIM number, with its status, network type, PDF report and voice recording. A session can be **permanently deleted** (PDF, snapshot and recording go with it). |
 | **Manage Advisors Knowledge** | Upload and update the PDF guides the Advisor Assistant answers from |
@@ -180,7 +182,9 @@ proof of concept.
   appear in ~15-30 s.
 - **Guardrails** (OWASP Top 10 for LLM Applications): answers only from the
   excerpts; questions far from every guide are refused without calling the
-  model; refuses other topics and prompt-injection attempts; renders
+  model, and short follow-ups are also checked on their own, so an off-topic
+  one can't ride on the previous question; other topics get one fixed
+  sentence, without links to guides; refuses prompt-injection attempts; renders
   answers as plain text; English only; caps usage (500 characters per
   question, 10 questions per minute per person and 100 per internet
   connection, 600 output tokens, 2 answers at a time).
@@ -221,6 +225,10 @@ thumbnails come from its first page via `pdftoppm` (best-effort).
   `venv/bin/python -m kb status`. Worker log: `data/kb/worker.log`.
 
 ### IT Assistant
+A page with two sections (`/it/assistant`), also listed under IT Assistant in
+the top menu.
+
+#### Chat
 The IT department's own assistant (`/it/chat`, `it_knowledge.py`), with a
 separate knowledge base: documents uploaded in **Manage IT Knowledge**
 (`/it/knowledge`, PDF or Markdown up to 1 MB) live in `uploads/it_docs/` and
@@ -228,13 +236,53 @@ separate knowledge base: documents uploaded in **Manage IT Knowledge**
 converted in the background like the guides; Markdown files are used as
 they are; either can be corrected in the Markdown editor. Answers follow
 the T3 support rules (least destructive fix first, never passwords or lock
-codes, article IDs quoted). Markdown sources are cited without a download
-link in both assistants.
+codes, article IDs quoted). It shares the Advisor Assistant's guardrails and
+waiting line. Markdown sources are cited without a download link in both
+assistants.
+
+#### SNOW DB
+The tickets of the retired ticketing system (`/it/snow-db`, `snow_db.py` for
+the pages, `snow_store.py` for reading and searching), loaded from its CSV
+exports.
+
+**Search** by any combination of these; tickets are listed only after a search:
+
+| Field | How it matches |
+|---|---|
+| **Advisor's name** | Whole words or the start of them, in any order, ignoring case and accents. A ticket whose advisor isn't known is found if the name is in its text. |
+| **CIM number** | The full number (leading zeros don't matter). Tickets that only mention it in their text come after the ones that have it as their CIM. |
+| **Issue** | The whole ticket: description, notes, every other column and the ticket number. |
+
+The results show the ticket number, date opened, advisor, CIM, issue,
+technician (assigned to) and status. Opening a ticket shows every column that
+has a value.
+
+**Upload and import** (at the bottom of the same page):
+
+- One or more `.csv` files, or a `.zip` with CSVs inside, up to 100 MB per
+  upload (2 GB unzipped). Comma, semicolon, tab or `|` separated; UTF-8,
+  UTF-16 or Windows encoding.
+- Every column is imported. The ones to search and list by are recognized by
+  their header (`ROLES` and `TECHNICIAN` in `snow_store.py`), and the result
+  page says which were used.
+- The import runs in the background, one at a time, and saves all of the
+  upload or nothing. If a restart interrupts it, upload the file again.
+- A ticket already saved (same number) is updated. Rows of one upload that
+  share a number but differ are all kept; exact repeats are skipped.
+- **No column with the advisor's name?** It is taken from `sys_created_by`
+  (`anna.smith` → Anna Smith), unless that is the technician the ticket is
+  assigned to; then from other tickets with the same CIM. If someone else
+  opened the ticket for the advisor the name can be wrong, so include the
+  caller's name in the export when possible.
+- Uploads are listed with who made them, and each can be deleted together
+  with its tickets. A checkbox deletes everything already saved before
+  importing.
 
 ### Automations
-Tools that build onboarding paperwork from the files IT already has
-(`/automations`, `automations/`). Each one keeps every run (its input files
-and output) under `data/automations/`, with download links and a Delete
+Routine IT work done by the app (`/automations`, `automations/`): two tools
+that build onboarding paperwork from the files IT already has, and the weekly
+Mac lock code. Maestro and the Alternative Tracker keep every run (its input
+files and output) under `data/automations/`, with download links and a Delete
 button: the files hold personal data and passwords, so delete runs once
 they are no longer needed. Columns are found by their header text, so
 extra or moved columns don't matter. Plain, deterministic code (no AI): the
@@ -343,7 +391,8 @@ shown at the right of the top bar.
 - **PDF thumbnails:** `pdftoppm` (poppler-utils)
 - **Assistants:** local RAG - Ollama (`openai` client for chat, `httpx` for
   embeddings), SQLite + `sqlite-vec`, `pymupdf4llm`
-- **Spreadsheets (Automations, imports):** `openpyxl`
+- **Spreadsheets (Automations, imports):** `openpyxl`, `xlrd` (`.xls`)
+- **Ticket search (SNOW DB):** SQLite FTS5 full-text index
 - **Images (app icons):** Pillow
 - **Frontend:** Server-rendered Jinja2 templates, vanilla JavaScript (no
   framework, no build step), native browser APIs (`getUserMedia`,
@@ -363,7 +412,10 @@ database.py             SQLite persistence (test sessions + guides)
 pdf_report.py           Builds the PDF report and computes pass/fail
 network_lookup.py       Public-IP owner lookup for the network test (cellular/VPN flags)
 chatbot.py              Both assistants: retrieval, prompt, streamed answers (ADVISOR / IT profiles)
-it_knowledge.py         IT Assistant + Manage IT Knowledge
+ready_answers.py        Ready-made answers of the Advisor Assistant
+it_knowledge.py         IT Assistant page, its Chat, and Manage IT Knowledge
+snow_db.py              SNOW DB: search, ticket pages, uploads and background import
+snow_store.py           SNOW DB: reads the CSV exports, stores and searches the tickets (data/snow.db)
 ai/llm.py               LLM client: chat() + embed() on the local Ollama
 kb/                     Knowledge bases: PDF -> Markdown -> chunks -> vectors (data/kb.db, data/kb_it.db)
 automations/            Automations: maestro.py (Onboarding file), tracker.py (Alternative Tracker),
@@ -380,7 +432,7 @@ uploads/it_docs/        Uploaded IT documents
 
 Dockerfile               Production image (Python 3.12-slim + poppler-utils)
 .dockerignore
-docker-compose.yml        App + Caddy (reverse proxy/HTTPS) + Watchtower (auto-updates)
+docker-compose.yml        App + Caddy (reverse proxy/HTTPS)
 Caddyfile                 Reverse proxy config for the docker-compose path
 .env.example              Template for the environment variables
 .github/workflows/        GitHub Actions - builds & publishes a Docker image to GHCR
@@ -388,7 +440,7 @@ Caddyfile                 Reverse proxy config for the docker-compose path
                            which builds directly from the Dockerfile in this repo)
 
 deploy/                   Bare-metal deployment files (systemd units incl. the Ping
-                           Monitor service, Nginx config) - see Option C below
+                           Monitor service and lock code timer, Nginx config) - see Option C below
 docs/                     Design notes (e.g. the move to Ollama)
 ```
 
@@ -410,7 +462,7 @@ hosting it — see below.
 | `LLM_REASONING_EFFORT` | No | `none` (default) turns off Qwen "thinking", which is far too slow on CPU; `default` leaves it to the model. |
 | `LLM_MAX_TOKENS`, `LLM_TEMPERATURE`, `EMBED_TIMEOUT` | No | Answer length cap (default `600`), temperature (default `0.2`), embedding timeout in seconds (default `120`). |
 | `SESSION_COOKIE_SECURE` | No | `1` (default): the login cookie is only sent over HTTPS. Set `0` only to test over plain `http://`. |
-| `APP_DB_PATH`, `KB_DATA_DIR`, `KB_TUTORIALS_DIR`, `KB_IT_DOCS_DIR`, `MAESTRO_RUNS_DIR`, `ALT_TRACKER_RUNS_DIR`, `MAC_APP_ICONS_DIR`, `PING_DATA_DIR`, `PING_STATUS_FILE` | No | Override where data is kept (defaults under `data/` and `uploads/`). Used by the tests and for test copies; leave unset in production. |
+| `APP_DB_PATH`, `KB_DATA_DIR`, `KB_TUTORIALS_DIR`, `KB_IT_DOCS_DIR`, `MAESTRO_RUNS_DIR`, `ALT_TRACKER_RUNS_DIR`, `MAC_APP_ICONS_DIR`, `PING_DATA_DIR`, `PING_STATUS_FILE`, `SNOW_DB_PATH`, `SNOW_UPLOADS_DIR` | No | Override where data is kept (defaults under `data/` and `uploads/`). Used by the tests and for test copies; leave unset in production. |
 
 ---
 
@@ -471,14 +523,16 @@ automatic rebuild and redeploy — no manual steps on the server at all.
 > while you push to `master`, or vice versa), pushes silently never
 > trigger a deploy. Check Dokploy's General tab if updates stop appearing.
 
-### Option B — Docker Compose + Caddy + Watchtower
+### Option B — Docker Compose + Caddy
 
 An alternative for a VPS without Dokploy, using the `docker-compose.yml`,
 `Caddyfile`, and `.env` files directly:
 
 1. Set up CI/CD: this repo's GitHub Actions workflow
    (`.github/workflows/docker-publish.yml`) builds a multi-arch image and
-   pushes it to GHCR on every push to the branch it's configured for.
+   pushes it to GHCR on every push to `main` and every `v*` tag. This repo's
+   default branch is `master`: change `branches` in the workflow to match, or
+   publish with tags.
 2. On the VPS: install Docker (`curl -fsSL https://get.docker.com | sh`),
    create a folder with just `docker-compose.yml`, `Caddyfile` (with your
    real domain), and `.env` (copied from `.env.example` with a real
@@ -488,15 +542,14 @@ An alternative for a VPS without Dokploy, using the `docker-compose.yml`,
 4. Point your domain's DNS at the VPS, open the firewall (same as
    Option A, step 8).
 
-**Watchtower** (bundled as a third container in `docker-compose.yml`)
-checks GHCR every 5 minutes and automatically pulls + restarts the app
-container when a new image is published — so once this is running,
-updates are hands-off here too: push to GitHub, wait a few minutes, done.
+**Updating:** nothing updates by itself. Once GitHub has published the new
+image, run `docker compose pull && docker compose up -d` again on the VPS.
 
 ### Option C — Bare-metal (systemd) — current production setup
 
 Runs the Flask app directly from a git checkout via a Python virtualenv +
-Gunicorn (`127.0.0.1:8000`), managed by systemd, next to:
+Gunicorn (`127.0.0.1:8000`, 8 workers so that a class of 200 can take the
+tests at once), managed by systemd, next to:
 
 - `ollama.service` — the local AI models (localhost only), needed by both
   assistants;
@@ -510,8 +563,9 @@ original Nginx reverse proxy/TLS setup. See `deploy/README.md` for the
 walkthrough. **Deploying an update:** fast-forward the checkout, then
 `sudo systemctl restart onboarding-app.service` (back up `data/*.db` first
 when the update changes the database). Restarting stops a running
-knowledge base job; it is queued again at startup, so check nothing is
-being indexed first.
+knowledge base job, which is queued again at startup, and a running SNOW DB
+import, which has to be uploaded again: check that neither is in progress
+first.
 
 ---
 
@@ -522,13 +576,20 @@ SQLite, in `data/`:
 - **`tests.db`** — `sessions` (one row per test session: employee info,
   timestamps, network type/IP, each test's results as JSON, the overall
   result and the PDF path), `resources` (uploaded guides), `it_docs` (IT
-  documents), `it_users` + `it_user_log` (IT accounts and their history),
+  documents), `ready_answers` (the Advisor Assistant's ready-made answers),
+  `it_users` + `it_user_log` (IT accounts and their history),
+  `it_password_resets` (emailed reset codes),
   `lock_code*` (Mac lock codes, who receives them and their emails),
   and Apps Version Control's `mac_apps`, `mac_app_versions`, `mac_app_log`.
 - **`kb.db`**, **`kb_it.db`** — the two knowledge bases (documents, chunks,
   vectors).
+- **`snow.db`** — SNOW DB: `tickets` (every CSV column as JSON, plus the
+  searchable ones), their full-text index and `imports` (the uploads). Expect
+  about 4-5 times the size of the CSVs.
 - **`ping/ping_history.db`** — Ping Monitor samples and outages.
-- **`chatbot_ratelimit.db`** — the assistants' per-visitor rate limit.
+- **`chatbot_ratelimit.db`** — rate limits and the assistants' waiting line.
+
+None of these are committed, and the app does not back them up.
 
 Schema changes are applied automatically at startup via a lightweight
 `ALTER TABLE` migration pattern — no manual migration steps are needed
@@ -555,7 +616,7 @@ workers, the knowledge base worker, the Ping Monitor service).
   snapshot must be a JPEG under 5 MB and a voice recording WebM/MP4/Ogg
   audio under 20 MB; redoing a test replaces its earlier file; media is
   refused when the disk has under 2 GB free; and one connection can start
-  at most 20 tests an hour.
+  at most 500 tests an hour (a whole class can share one connection).
 - After login, the app only returns to a page on the same site (`safe_next`).
 - Every response forbids framing by other sites (`X-Frame-Options`,
   `frame-ancestors`), MIME sniffing and cross-site referrers.
@@ -566,6 +627,10 @@ workers, the knowledge base worker, the Ping Monitor service).
 - **Automations** inputs and outputs contain personal data and account
   passwords: they stay on the server (`data/automations/`, not committed)
   and each run can be deleted from its page.
+- **SNOW DB** tickets can hold personal data, and passwords typed into notes:
+  every IT account can search them. They stay on the server (`data/snow.db`,
+  not committed); the uploaded CSVs are deleted once imported.
+- **Mac lock codes** are readable by every IT account and are sent by email.
 - Both assistants run on the local Ollama server: questions and documents
   are never sent to an outside AI service.
 - `data/ping/config.json` holds the SMTP/Telegram secrets (mode 600, never
