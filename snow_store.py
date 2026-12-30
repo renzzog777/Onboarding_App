@@ -51,7 +51,7 @@ ROLES = {
     "opened": ("Opened on", ["opened", "opened at", "opened on", "created", "created on", "created at",
                              "sys created on", "date opened", "open date", "date"], []),
 }
-SEARCHABLE = ("advisor", "cim", "issue")
+SEARCHABLE = ("number", "advisor", "cim", "issue")
 CREATED_BY, ASSIGNED_TO = "sys_created_by", "assigned_to"  # see fill_missing_advisors()
 TECHNICIAN = ("assigned to", "assigned to name", "technician", "assignee")  # header names, compared like ROLES
 
@@ -177,12 +177,21 @@ def technician(data):
     return next((plain[n] for n in TECHNICIAN if n in plain), "")
 
 
-def search(advisor="", cim="", issue="", page=1, per_page=50):
+def search(number="", advisor="", cim="", issue="", page=1, per_page=50):
     """(total, rows). The criteria given are combined; none = every ticket.
+    Any part of a ticket number is enough; an exact match comes first.
     A CIM is also found when it's only mentioned in a ticket's text; tickets
     with it in the CIM column come first."""
     where, args, order, order_args = [], [], "", []
     fts = "t.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)"
+    if number.strip():
+        if not _words(number):
+            return 0, []
+        wanted = "".join(number.split()).upper()
+        # A ticket from a file without a number column is found by its text.
+        where.append(f"(instr(UPPER(t.number), ?) > 0 OR (t.number = '' AND {fts}))")
+        args += [wanted, _match("issue other", number)]
+        order, order_args = "(UPPER(t.number) = ?) DESC, ", [wanted]
     if advisor.strip():
         if not _words(advisor):
             return 0, []
@@ -199,7 +208,8 @@ def search(advisor="", cim="", issue="", page=1, per_page=50):
             return 0, []
         where.append(f"(t.cim_key = ? OR {fts})")
         args += [cim_key(cim), '"%s"' % " ".join(_words(cim))]
-        order, order_args = "(t.cim_key = ?) DESC, ", [cim_key(cim)]
+        order += "(t.cim_key = ?) DESC, "
+        order_args.append(cim_key(cim))
     clause = " WHERE " + " AND ".join(where) if where else ""
     with closing(connect()) as conn:
         total = conn.execute(f"SELECT COUNT(*) FROM tickets t{clause}", args).fetchone()[0]

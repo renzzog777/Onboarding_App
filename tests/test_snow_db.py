@@ -82,6 +82,20 @@ def test_search_by_name_cim_and_issue(client):
     assert numbers(issue="inc003") == ["INC003"]
 
 
+def test_search_by_ticket_number(client):
+    load(client, ("t.csv", "Number,Caller,CIM,Issue,Opened\nINC0012,Ann,1,vpn,2024-01-01\n"
+                           "INC00123,Bob,2,see INC0099,2024-02-01\nRITM_5,Ann,2,mouse,2024-03-01\n"))
+    assert numbers(number=" inc0012 ") == ["INC0012", "INC00123"]  # the exact one first, though older
+    assert numbers(number="123") == ["INC00123"]
+    assert numbers(number="0099") == []  # only the ticket's own number
+    assert numbers(number="M_5") == ["RITM_5"] and numbers(number="C_0") == [] and numbers(number="%") == []
+    assert numbers(number="inc", advisor="ann") == ["INC0012"]
+    assert numbers(number="inc", cim="2") == ["INC00123"]
+    page = client.get("/it/snow-db?number=inc0012").data.decode()
+    assert 'name="number" value="inc0012"' in page and "2 tickets found" in page
+    assert re.search(r'/it/snow-db/ticket/\d+\?number=inc0012', page)
+
+
 @pytest.mark.parametrize("text", ['"', "???", "a OR", "x* NEAR(", "issue:", "'; DROP TABLE tickets", "-"])
 def test_any_text_is_a_safe_search(client, text):
     load(client, ("t.csv", CSV))
@@ -131,7 +145,7 @@ def test_results_show_the_technician(client, header):
 
 def test_a_file_with_unknown_columns_is_still_searchable(client):
     load(client, ("t.csv", "Aaa,Bbb,Ccc\nJosé Pérez,12345,vpn down\n"))
-    for q in ({"advisor": "perez"}, {"cim": "12345"}, {"issue": "vpn"}):
+    for q in ({"advisor": "perez"}, {"cim": "12345"}, {"issue": "vpn"}, {"number": "12345"}):
         assert store.search(**q)[0] == 1
 
 

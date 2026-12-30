@@ -1,7 +1,8 @@
 """
 snow_db.py
 IT Workspace > IT Assistant > SNOW DB: the tickets of the retired ticketing
-system, to look up by advisor's name, CIM number or issue.
+system, to look up by ticket number, advisor's name, CIM
+number or issue.
 
   /it/snow-db                    search, upload, list of uploads
   /it/snow-db/ticket/<id>        one ticket with every column of the CSV
