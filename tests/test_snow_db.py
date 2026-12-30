@@ -1,5 +1,6 @@
 """SNOW DB: upload the old ticketing system's CSVs, then search them."""
 import io
+import re
 import zipfile
 
 import it_login
@@ -56,9 +57,13 @@ def test_needs_login():
         assert "/admin/login" in c.post(url).headers["Location"]
 
 
-def test_linked_from_the_it_assistant(client):
-    page = client.get("/it/chat").data.decode()
-    assert "Open SNOW DB" in page and page.count('href="/it/snow-db"') == 2
+def test_it_assistant_has_two_sections(client):
+    page = client.get("/it/assistant").data.decode()
+    menu, body = page.split("</header>")
+    assert re.findall(r'class="home-tile" href="([^"]+)"', body) == ["/it/chat", "/it/snow-db"]
+    assert re.findall(r'class="nav-menu-sub" href="([^"]+)"', menu) == ["/it/chat", "/it/snow-db"]
+    for url in ("/it/chat", "/it/snow-db"):
+        assert '<a href="/it/assistant">IT Assistant</a> /' in client.get(url).data.decode().split("</header>")[1]
 
 
 def test_search_by_name_cim_and_issue(client):

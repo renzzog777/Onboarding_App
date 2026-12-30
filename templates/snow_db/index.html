@@ -2,7 +2,7 @@
 {% block title %}SNOW DB{% endblock %}
 {% block main_class %}container-mid{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('it_knowledge.chat') }}">IT Assistant</a> / SNOW DB</p>
+<p class="breadcrumb"><a href="{{ url_for('it_workspace') }}">IT Workspace</a> / <a href="{{ url_for('it_knowledge.assistant') }}">IT Assistant</a> / SNOW DB</p>
 {% for message in get_flashed_messages() %}<p class="flash-note">{{ message }}</p>{% endfor %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 

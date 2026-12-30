@@ -104,7 +104,7 @@ def ask(client, url, question):
 # ------------------------------------------------------------------ access
 
 
-@pytest.mark.parametrize("url", ["/it/chat", "/it/knowledge", "/it/knowledge/1/download",
+@pytest.mark.parametrize("url", ["/it/assistant", "/it/chat", "/it/knowledge", "/it/knowledge/1/download",
                                  "/it/knowledge/1/markdown", "/it/knowledge/status"])
 def test_pages_need_the_it_login(client, url):
     r = client.get(url)
@@ -118,7 +118,7 @@ def test_chat_endpoint_needs_the_it_login(client, monkeypatch):
 
 def test_it_workspace_has_the_new_tiles(it):
     page = it.get("/it").data.decode()
-    assert 'class="home-tile" href="/it/chat"' in page
+    assert 'class="home-tile" href="/it/assistant"' in page
     assert 'class="home-tile" href="/it/knowledge"' in page
 
 

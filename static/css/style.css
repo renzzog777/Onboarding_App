@@ -216,6 +216,8 @@ b, strong { font-weight: 600; }
     padding: var(--space-3) var(--space-3);
     border-radius: var(--radius-sm);
 }
+.topbar nav .nav-menu-panel a.nav-menu-sub { padding-left: var(--space-6); padding-block: var(--space-2); color: var(--muted); }
+.topbar nav .nav-menu-panel a.nav-menu-sub:hover { color: var(--text); }
 .topbar nav .nav-menu-panel a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .nav-menu-panel hr {
     border: 0;
